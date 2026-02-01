@@ -1,11 +1,14 @@
 import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.interpolate import RegularGridInterpolator
+import jax.numpy as jnp
+from jax import vmap, jit
 
 
 class LatentFeatureDataset(object):
 
     def __init__(self, options):
+        self.default_options = options
         self.seed = options.seed
         np.random.seed(self.seed)
 
@@ -15,6 +18,7 @@ class LatentFeatureDataset(object):
         self.single_feature_var = options.single_feature_var
         self.pairs_of_feature_cov = options.pairs_of_feature_cov
         self.feature_lim_tol = options.feature_lim_tolerance
+        self.use_hypersphere = options.use_hypersphere
 
         # Extra feature space parameters
         self.extra_features = options.extra_features
@@ -27,7 +31,7 @@ class LatentFeatureDataset(object):
 
         # Observation space parameters
         self.obs_dim = options.obs_dim
-        self.decoder_func = options.decoder_func
+        self.decoder_func = batch_relu_decoder#options.decoder_func
         self.decoder_weights = options.decoder_weights
         self.decoder_bias = options.decoder_bias
 
@@ -42,6 +46,9 @@ class LatentFeatureDataset(object):
         self.obj_per_trial = options.objects_per_trial
 
         self._init_routine()
+
+    def reset_parameters(self):
+        self.__init__(self.default_options)
 
     def print_attribute_shapes(self):
         """
@@ -135,6 +142,10 @@ class LatentFeatureDataset(object):
             cov=self.rel_feat_cov,
             size=batch_size,
         )
+
+        if self.use_hypersphere:
+            latent_samples = latent_samples/np.linalg.norm(latent_samples, axis=-1)[:, np.newaxis]
+
         latent_samples = np.clip(latent_samples,
                                  a_min=-self.feature_lim_tol,
                                  a_max=self.feature_lim_tol)
@@ -165,12 +176,18 @@ class LatentFeatureDataset(object):
         chosen_centroids = self.outlier_centroids[
             np.random.choice(self.n_high_freq_objects, size=n_samples)
         ]
-        noise = np.random.normal(
+        noise1 = np.random.normal(
             loc=0.0,
             scale=self.high_freq_objects_spread,
             size=(n_samples, self.relevant_features),
         )
-        outlier_samples = chosen_centroids + noise
+        noise2 = np.random.normal(
+            loc=0.0,
+            scale=self.high_freq_objects_spread,
+            size=(n_samples, self.relevant_features),
+        )
+        outlier_samples = chosen_centroids + noise1
+        chosen_centroids = chosen_centroids + noise2
         if self.extra_features > 0:
             extra_feats = self.map_to_extra_features(outlier_samples)
             outlier_samples = np.hstack((outlier_samples, extra_feats))
@@ -436,3 +453,12 @@ def interpolate_nd_noise(
 
     z = interpolator(P)
     return z
+
+
+@jit
+def relu_decoder(z, W, b):
+    return jnp.maximum(0, jnp.dot(W, z) + b)
+
+@jit
+def batch_relu_decoder(z_batch, W, b):
+    return vmap(relu_decoder, in_axes=(0, None, None))(z_batch, W, b)

@@ -11,6 +11,7 @@ default_data_options.relevant_features = 2
 default_data_options.single_feature_var = 1.0
 default_data_options.pairs_of_feature_cov = np.array([0.9])
 default_data_options.feature_lim_tolerance = 4 * default_data_options.single_feature_var
+default_data_options.use_hypersphere = False
 
 # Extra features space parameters
 default_data_options.extra_features = default_data_options.n_latent_dim - default_data_options.relevant_features
@@ -38,11 +39,12 @@ default_data_options.objects_per_trial = 5
 default_agent_options = Options()
 
 # Inference parameters
-default_agent_options.decision_noise = 0.04
+default_agent_options.decision_noise = 0.01
 default_agent_options.n_objects_per_trial = default_data_options.objects_per_trial
 default_agent_options.betas_per_coord = 200
 default_agent_options.initial_beta = 14.0
 default_agent_options.stimulus_range = (0, 5)
+default_agent_options.beta_tolerance = 0.05  # Percentage of edge space in beta support
 
 # Encoder parameters
 default_agent_options.similarity_space_dim = 2
@@ -52,3 +54,4 @@ default_agent_options.encoder_bias = np.random.normal(loc=0.5,
                                               size=(default_agent_options.similarity_space_dim))
 default_agent_options.beta_learning_rate = 0.1
 default_agent_options.W_b_learning_rate = 0.1
+default_agent_options.weight_reg = 0.001

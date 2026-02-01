@@ -8,12 +8,15 @@ import numpy as np
 class StimulusMatchingAgent(object):
 
     def __init__(self, options):
+        self.default_options = options
+
         # Inference parameters
         self.decision_noise = options.decision_noise
         self.n_objects_per_trial = options.n_objects_per_trial
         self.betas_per_coord = options.betas_per_coord
         self.initial_beta = options.initial_beta
-        self.stimulus_range = (0, 5)
+        self.stimulus_range = options.stimulus_range
+        self.beta_tolerance = options.beta_tolerance
 
         # Encoder parameters
         self.W0 = options.encoder_weights  # shape (similarity_space_dim, obs_dim)
@@ -22,6 +25,7 @@ class StimulusMatchingAgent(object):
         self.encoding_func = batch_softplus_encoder  # function to encode observations into similarity space
         self.beta_learning_rate = options.beta_learning_rate
         self.W_b_learning_rate = options.W_b_learning_rate
+        self.weight_reg = options.weight_reg
 
         # The ones we are iterating
         self.W = np.copy(self.W0)
@@ -30,6 +34,9 @@ class StimulusMatchingAgent(object):
         self._init_routine()
 
         self.print_attribute_shapes()
+
+    def reset_parameters(self):
+        self.__init__(self.default_options)
 
     def replace_attribute(self, attr_name, new_value):
         setattr(self, attr_name, new_value)
@@ -60,7 +67,15 @@ class StimulusMatchingAgent(object):
         self.beta = np.ones(shape=(self.beta_s_range.shape[0])) * self.initial_beta
 
     def encode(self, x):
-        return self.encoding_func(x, self.W, self.b)
+        return batch_softplus_encoder(x, self.W, self.b)
+
+    def get_beta_per_obs(self, sim_proj):
+        # obs.shape = (batch_size, sim_space)
+        stim_to_beta_dist = n_by_m_stim_distances(sim_proj, self.beta_s_range)
+        beta_index = jnp.argmin(stim_to_beta_dist, axis=1)
+        beta_per_sj = self.beta[beta_index]
+        return np.array(beta_per_sj)
+
 
     def batch_gen_prob(self, probe_o_array, all_oj_array, closest_to_probe_array):
         """
@@ -79,12 +94,29 @@ class StimulusMatchingAgent(object):
                                                         closest_to_probe_array,
                                                         self.W, self.b, self.beta, self.beta_s_range,
                                                         self.decision_noise)
-
-        self.W = self.W - self.W_b_learning_rate * W_grad
-        self.b = self.b - self.W_b_learning_rate * b_grad
+        self.W = self.W - self.W_b_learning_rate * W_grad - self.weight_reg * self.W
+        self.b = self.b - self.W_b_learning_rate * b_grad - self.weight_reg * self.b
         self.beta = self.beta - self.beta_learning_rate * beta_grad
+        self.adjust_beta_range(probe_o_array)
         return nll, W_grad, b_grad, beta_grad
 
+    def adjust_beta_range(self, probe_o_array):
+        s_o_sim_space = self.encode(probe_o_array)
+        perf_feature_min = np.min(s_o_sim_space, axis=0)
+        perf_feature_max = np.max(s_o_sim_space, axis=0)
+        range_per_feature = np.abs(perf_feature_max - perf_feature_min)
+        beta_range_min = perf_feature_min - self.beta_tolerance * range_per_feature
+        beta_range_max = perf_feature_max + self.beta_tolerance * range_per_feature
+        #print("#######")
+        #print(beta_range_min, beta_range_max, self.beta_s_range.shape)
+        beta_s_range = all_feat_rescaling(self.beta_s_range, beta_range_min, beta_range_max)
+        self.beta_s_range = np.array(beta_s_range).T
+        #print(np.min(self.beta_s_range, axis=0), np.max(self.beta_s_range, axis=0))
+        #print("#######")
+
+def safe_exp(x):
+    # Clip x to avoid overflow (approx 88 for float32)
+    return jnp.exp(jnp.clip(x, a_max=80.0))
 
 @jit
 def distance(si, sj):
@@ -116,8 +148,8 @@ def gen_prob(probe_s, all_sj, closest_to_probe, beta, beta_s_range, noise):
     all_distances, beta_per_sj = distances_and_betas(probe_s, all_sj, beta, beta_s_range)
     min_dist = all_distances[jnp.argmax(closest_to_probe)]
     argmin_dist = jnp.argmax(closest_to_probe)
-    numerator = jnp.exp(-min_dist * beta_per_sj[argmin_dist]) + noise
-    denominator = noise * len(all_distances) + jnp.sum(jnp.exp(-all_distances * beta_per_sj))
+    numerator = safe_exp(-min_dist * beta_per_sj[argmin_dist]) + noise
+    denominator = noise * len(all_distances) + jnp.sum(safe_exp(-all_distances * beta_per_sj))
     return numerator / denominator
 
 @jit
@@ -167,7 +199,7 @@ def all_gradients(probe_o_array, all_oj_array, closest_to_probe, W, b, beta, bet
 
 @jit
 def sofplus_encoder(x, W, b):
-    return jnp.log1p(jnp.exp(jnp.dot(W, x) + b) + 1)
+    return jnp.log1p(safe_exp(jnp.dot(W, x) + b) + 1)
 
 @jit
 def batch_softplus_encoder(x_batch, W, b):
@@ -189,7 +221,14 @@ def batch_linear_encoder(x_batch, W, b):
 def batch_stim_linear_encoder(x_stim_batch, W, b):
     return vmap(batch_linear_encoder, in_axes=(0, None, None))(x_stim_batch, W, b)
 
+@jit
+def linear_rescaling(x, new_min, new_max):
+    x_new = new_min + (x - x.min()) * (new_max - new_min) / (x.max() - x.min() + 1e-10)
+    return x_new
 
+@jit
+def all_feat_rescaling(x, new_min, new_max):
+    return vmap(linear_rescaling, in_axes=(1, 0, 0))(x, new_min, new_max)
 
 ##### Below is for legacy purposes but I'm not sure it works
 #
