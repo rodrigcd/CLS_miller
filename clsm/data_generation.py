@@ -2,6 +2,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.interpolate import RegularGridInterpolator
 
+
 class LatentFeatureDataset(object):
 
     def __init__(self, options):
@@ -13,15 +14,16 @@ class LatentFeatureDataset(object):
         self.relevant_features = options.relevant_features
         self.single_feature_var = options.single_feature_var
         self.pairs_of_feature_cov = options.pairs_of_feature_cov
-        self.feature_sample_range = options.feature_sample_range
+        self.feature_lim_tol = options.feature_lim_tolerance
 
         # Extra feature space parameters
         self.extra_features = options.extra_features
-        self.extra_features_res = options.extra_features_res
-        self.noise_correlation = options.noise_correlation
+        self.extra_features_map_size = options.extra_features_map_size
+        self.noise_map_correlation = options.noise_map_correlation
         self.extra_feature_variance = options.extra_feature_variance
         if self.extra_features > 0:
-            self.noise_structure_dim = np.ones(self.extra_features) * self.extra_features_res
+            self.noise_structure_dim = np.ones(self.relevant_features) * self.extra_features_map_size
+            self.noise_structure_dim = self.noise_structure_dim.astype(int)
 
         # Observation space parameters
         self.obs_dim = options.obs_dim
@@ -36,26 +38,253 @@ class LatentFeatureDataset(object):
 
         # Dataset parameters
         self.dataset_size = options.dataset_size
+        self.batch_size = options.batch_size
+        self.obj_per_trial = options.objects_per_trial
+
+        self._init_routine()
+
+    def print_attribute_shapes(self):
+        """
+        Print all attributes and their shapes for an object.
+        Skips shape computation for scalars (int, float, etc.).
+        """
+        for name, value in vars(self).items():
+            if hasattr(value, 'shape'):
+                print(f"{name}: {value.shape}")
+            elif isinstance(value, (int, float, complex, bool)):
+                print(f"{name}: scalar ({type(value).__name__}) = {value}")
+            else:
+                print(f"{name}: {type(value).__name__}")
+
+    def replace_attribute(self, attr_name, new_value):
+        setattr(self, attr_name, new_value)
+        self._init_routine()
+
+    def _init_routine(self):
+        self.initialize_data_structure()
+        self.set_outlier_centroids()
 
     def initialize_data_structure(self):
-        self.rel_f_cov = create_covariance_matrix(self.relevant_features,
-                                                  self.single_feature_var, self.pairs_of_feature_cov)
+        self.rel_feat_cov = create_covariance_matrix(self.relevant_features,
+                                                     self.single_feature_var, self.pairs_of_feature_cov)
         self.extra_features_map = []
         if self.extra_features > 0:
-            for i in range(self.irrelevant_features):
+            for i in range(self.extra_features):
                 noise_map = smooth_nd_noise(ndim=self.relevant_features,
                                             dim_size=self.noise_structure_dim,
-                                            noise_correlation=self.noise_correlation,
+                                            noise_correlation=self.noise_map_correlation,
                                             variance=self.extra_feature_variance,)
+                self.extra_features_map.append(noise_map)
 
-    def sample_latent_features(self):
-        # Sample relevant features uniformly
-        relevant = np.random.uniform(0, 1, size=(self.relevant_features,))
-        # Sample irrelevant features from N(0.5, 0.1)
-        irrelevant = np.random.normal(0.5, 0.1, size=(self.irrelevant_features,))
-        latent_features = np.concatenate([relevant, irrelevant])
-        return latent_features
+    def set_outlier_centroids(self):
+        """
+        Generate random centroids for high-frequency outlier objects.
 
+        Returns
+        -------
+        centroids : ndarray
+            Centroids of outlier objects, shape (n_high_freq_objects, relevant_features).
+        """
+        self.outlier_centroids = np.random.uniform(
+            low=-self.feature_lim_tol,
+            high=self.feature_lim_tol,
+            size=(self.n_high_freq_objects, self.relevant_features),
+        )
+
+    def map_to_extra_features(self, P):
+        """
+        Map points P to extra features using the precomputed noise maps.
+
+        Parameters
+        ----------
+        P : ndarray
+            Points to map, shape (p, relevant_features).
+
+        Returns
+        -------
+        extra_feats : ndarray
+            Mapped extra features, shape (p, extra_features).
+        """
+        if self.extra_features == 0:
+            return np.empty((P.shape[0], 0))
+
+        extra_feats = np.zeros((P.shape[0], self.extra_features))
+        for i in range(self.extra_features):
+            limits = [(-self.feature_lim_tol, self.feature_lim_tol) for _ in range(self.relevant_features)]
+            # print(P.shape)
+            extra_feats[:, i] = interpolate_nd_noise(
+                noise=self.extra_features_map[i],
+                limits=limits,
+                P=P,
+            )
+        return extra_feats
+
+    def generate_latent_samples(self, batch_size=None):
+        if batch_size is None:
+            batch_size = self.batch_size
+        """
+        Generate a batch of latent features.
+
+        Returns
+        -------
+        latent_batch : ndarray
+            Batch of latent features, shape (batch_size, n_latent_dim).
+        """
+        latent_samples = np.random.multivariate_normal(
+            mean=np.zeros(self.relevant_features),
+            cov=self.rel_feat_cov,
+            size=batch_size,
+        )
+        latent_samples = np.clip(latent_samples,
+                                 a_min=-self.feature_lim_tol,
+                                 a_max=self.feature_lim_tol)
+        if self.extra_features > 0:
+            extra_feats = self.map_to_extra_features(latent_samples)
+            latent_samples = np.hstack((latent_samples, extra_feats))
+        return latent_samples
+
+    def generate_outlier_samples(self, n_samples):
+        """
+        Generate outlier latent features.
+
+        Parameters
+        ----------
+        n_samples : int
+            Number of outlier samples to generate.
+
+        Returns
+        -------
+        chosen_centroids : ndarray
+            Centroids chosen for the outlier samples, shape (n_samples,
+            relevant_features).
+        outlier_samples : ndarray
+            Outlier latent features, shape (n_samples, n_latent_dim).
+        """
+        if n_samples == 0:
+            return np.empty((0, self.relevant_features)), np.empty((0, self.n_latent_dim))
+        chosen_centroids = self.outlier_centroids[
+            np.random.choice(self.n_high_freq_objects, size=n_samples)
+        ]
+        noise = np.random.normal(
+            loc=0.0,
+            scale=self.high_freq_objects_spread,
+            size=(n_samples, self.relevant_features),
+        )
+        outlier_samples = chosen_centroids + noise
+        if self.extra_features > 0:
+            extra_feats = self.map_to_extra_features(outlier_samples)
+            outlier_samples = np.hstack((outlier_samples, extra_feats))
+            centroids_extra_feats = self.map_to_extra_features(chosen_centroids)
+            chosen_centroids = np.hstack((chosen_centroids, centroids_extra_feats))
+        return chosen_centroids, outlier_samples
+
+    def sample_latent_batch(self, batch_size=None):
+        """
+        Generate a batch of latent features.
+
+        Returns
+        -------
+        latent_features_probe : ndarray
+            Corresponding latent features, shape (batch_size, n_latent_dim).
+        latent_features_stim : ndarray
+            Corresponding latent features for stimulus, shape (batch_size,
+            objects_per_trial, n_latent_dim).
+        """
+        if batch_size is None:
+            batch_size = self.batch_size
+        # Generate outlier samples to be injected in normal batches
+        do_outlier_trial = np.random.rand(batch_size) < self.proportion_of_outlier_trials
+        outlier_probes, outlier_stim = self.generate_outlier_samples(np.sum(do_outlier_trial))
+        normal_latent_samples = []
+        for i in range(self.obj_per_trial+1):
+            normal_latent_samples.append(self.generate_latent_samples(batch_size=batch_size))
+        normal_latent_samples = np.stack(normal_latent_samples, axis=1)
+
+        all_probes = []
+        all_stims = []
+        out_index = 0
+        for i, do_out_trial in enumerate(do_outlier_trial):
+            if do_out_trial:
+                probe = outlier_probes[out_index, :]
+                out_stim = outlier_stim[out_index, :][np.newaxis, :]
+                normal_stim = normal_latent_samples[i, 2:, :]
+                stim = np.concatenate((out_stim, normal_stim), axis=0)
+                all_probes.append(probe)
+                all_stims.append(stim)
+                out_index += 1
+            else:
+                probe = normal_latent_samples[i, 0, :]
+                stim = normal_latent_samples[i, 1:, :]
+                all_probes.append(probe)
+                all_stims.append(stim)
+
+        latent_features_probe = np.stack(all_probes, axis=0)
+        latent_features_stim = np.stack(all_stims, axis=0)
+        return latent_features_probe, latent_features_stim
+
+    def sample_batch(self, batch_size=None):
+        """
+        Generate a batch of observations in observation space.
+
+        Returns
+        -------
+        observations_probe : ndarray
+            Observations for probe, shape (batch_size, obs_dim).
+        observations_stim : ndarray
+            Observations for stimulus, shape (batch_size, objects_per_trial,
+            obs_dim).
+        latent_features_probe : ndarray
+            Corresponding latent features, shape (batch_size, n_latent_dim).
+        latent_features_stim : ndarray
+            Corresponding latent features for stimulus, shape (batch_size,
+            objects_per_trial, n_latent_dim).
+        closest_stim_to_probe : ndarray one hot
+            One hot encoding of the closest stimulus to the probe in latent
+            space, shape (batch_size, objects_per_trial).
+        """
+        if batch_size is None:
+            batch_size = self.batch_size
+        latent_features_probe, latent_features_stim = self.sample_latent_batch(batch_size=batch_size)
+
+        prob_to_stim_dist = np.linalg.norm(
+            latent_features_probe[:, np.newaxis, :] - latent_features_stim,
+            axis=-1,
+        )
+        closest_stim_to_probe = np.argmin(prob_to_stim_dist, axis=-1)
+        closest_stim_to_probe_one_hot = np.zeros((batch_size, self.obj_per_trial))
+        closest_stim_to_probe_one_hot[np.arange(batch_size), closest_stim_to_probe] = 1
+
+        observations_probe = self.latent_to_observation(latent_features_probe)
+        bsize, nobj, nlatent = latent_features_stim.shape
+        observations_stim = self.latent_to_observation(
+            latent_features_stim.reshape((bsize * nobj, nlatent))
+        ).reshape((bsize, nobj, self.obs_dim))
+        return (np.array(observations_probe),
+                np.array(observations_stim),
+                latent_features_probe,
+                latent_features_stim,
+                closest_stim_to_probe_one_hot)
+
+    def latent_to_observation(self, latent_features):
+        """
+        Map latent features to observation space using the decoder function.
+
+        Parameters
+        ----------
+        latent_features : ndarray
+            Latent features, shape (batch_size, n_latent_dim).
+
+        Returns
+        -------
+        observations : ndarray
+            Observations in observation space, shape (batch_size, obs_dim).
+        """
+        observations = self.decoder_func(
+            latent_features,
+            self.decoder_weights,
+            self.decoder_bias,
+        )
+        return observations
 
 def create_covariance_matrix(n_dims, variance, correlations):
     """
@@ -103,7 +332,7 @@ def create_covariance_matrix(n_dims, variance, correlations):
 
 def smooth_nd_noise(
     ndim: int,
-    dim_size,
+    dim_size: int,
     noise_correlation: float,
     variance: float = 1.0,
 ):
@@ -133,10 +362,11 @@ def smooth_nd_noise(
         shape = (dim_size,) * ndim
     else:
         shape = tuple(dim_size)
-        if len(shape) != ndim:
-            raise ValueError("dim_size must have length ndim")
+    if len(shape) != ndim:
+        raise ValueError("dim_size must have length ndim")
 
     # White noise
+    # print(shape)
     noise = np.random.normal(0.0, 1.0, size=shape)
 
     # Smooth with Gaussian kernel
@@ -181,6 +411,8 @@ def interpolate_nd_noise(
     """
 
     ndim = noise.ndim
+
+    # print(noise.ndim, P.shape)
 
     if len(limits) != ndim:
         raise ValueError("limits must have length equal to noise.ndim")
