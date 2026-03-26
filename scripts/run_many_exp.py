@@ -152,7 +152,11 @@ def main(argv):
                    "betas": some_betas,
                    "beta_support": some_beta_support,
                    "beta_range": beta_range,
-                   "noise_levels": noise_levels}
+                   "noise_levels": noise_levels,
+                   "before_learning_id_prob": before_learning_id_prob,
+                   "before_learning_gen_prob": before_learning_gen_prob,
+                   "after_learning_id_prob": after_learning_id_prob,
+                   "after_learning_gen_prob": after_learning_gen_prob,}
 
     file_path = os.path.join(save_dir, experiment_name + "_seed_" + str(seed) + ".pkl")
     pickle.dump(all_results, open(file_path, "wb"), protocol=pickle.HIGHEST_PROTOCOL)

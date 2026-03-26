@@ -263,13 +263,7 @@ class LatentFeatureDataset(object):
             batch_size = self.batch_size
         latent_features_probe, latent_features_stim = self.sample_latent_batch(batch_size=batch_size)
 
-        prob_to_stim_dist = np.linalg.norm(
-            latent_features_probe[:, np.newaxis, :] - latent_features_stim,
-            axis=-1,
-        )
-        closest_stim_to_probe = np.argmin(prob_to_stim_dist, axis=-1)
-        closest_stim_to_probe_one_hot = np.zeros((batch_size, self.obj_per_trial))
-        closest_stim_to_probe_one_hot[np.arange(batch_size), closest_stim_to_probe] = 1
+        closest_stim_to_probe_one_hot = self.compute_closest_stimulus(latent_features_probe, latent_features_stim)
 
         observations_probe = self.latent_to_observation(latent_features_probe)
         bsize, nobj, nlatent = latent_features_stim.shape
@@ -281,6 +275,40 @@ class LatentFeatureDataset(object):
                 latent_features_probe,
                 latent_features_stim,
                 closest_stim_to_probe_one_hot)
+
+    def compute_closest_stimulus(self, latent_features_probe, latent_features_stim):
+        prob_to_stim_dist = np.linalg.norm(
+            latent_features_probe[:, np.newaxis, :] - latent_features_stim,
+            axis=-1,
+        )
+        batch_size = latent_features_probe.shape[0]
+        closest_stim_to_probe = np.argmin(prob_to_stim_dist, axis=-1)
+        closest_stim_to_probe_one_hot = np.zeros((batch_size, self.obj_per_trial))
+        closest_stim_to_probe_one_hot[np.arange(batch_size), closest_stim_to_probe] = 1
+        return closest_stim_to_probe_one_hot
+
+    def sample_uniform_latent(self, points_per_dim=100):
+        """
+        Sample points uniformly in the latent space.
+
+        Parameters
+        ----------
+        points_per_dim : int
+            Number of points to sample per dimension.
+
+        Returns
+        -------
+        latent_points : ndarray
+            Uniformly sampled points in latent space, shape (points_per_dim^n_latent_dim, n_latent_dim).
+        """
+        axes = [
+            np.linspace(-self.feature_lim_tol, self.feature_lim_tol, points_per_dim)
+            for _ in range(self.n_latent_dim)
+        ]
+        mesh = np.meshgrid(*axes)
+        latent_points = np.stack(mesh, axis=-1).reshape(-1, self.n_latent_dim)
+        observations = self.latent_to_observation(latent_points)
+        return latent_points, observations
 
     def latent_to_observation(self, latent_features):
         """
@@ -302,6 +330,141 @@ class LatentFeatureDataset(object):
             self.decoder_bias,
         )
         return observations
+
+
+class TorusDataset(LatentFeatureDataset):
+    """
+    Dataset on an N-dimensional torus. Each dimension is periodic with period
+    `torus_period` (default 2π). Coordinates live in [0, torus_period).
+
+    Inherits all structure from LatentFeatureDataset; overrides sampling and
+    distance methods to respect the periodic topology.
+
+    Notes
+    -----
+    Currently samples uniformly on all dimensions. Future extension: pass a
+    covariance matrix (`pairs_of_feature_cov`) to use correlated von Mises
+    distributions per pair of dimensions.
+    """
+
+    def __init__(self, options, torus_period=2 * np.pi):
+        # Must be set before super().__init__() because _init_routine ->
+        # set_outlier_centroids is called inside the parent constructor.
+        self.torus_period = torus_period
+        super().__init__(options)
+
+    # ------------------------------------------------------------------
+    # Overridden initialisation helpers
+    # ------------------------------------------------------------------
+
+    def set_outlier_centroids(self):
+        self.outlier_centroids = np.random.uniform(
+            low=0.0,
+            high=self.torus_period,
+            size=(self.n_high_freq_objects, self.relevant_features),
+        )
+
+    # ------------------------------------------------------------------
+    # Overridden sampling methods
+    # ------------------------------------------------------------------
+
+    def generate_latent_samples(self, batch_size=None):
+        if batch_size is None:
+            batch_size = self.batch_size
+        # Uniform sampling on each periodic dimension
+        latent_samples = np.random.uniform(
+            low=0.0,
+            high=self.torus_period,
+            size=(batch_size, self.relevant_features),
+        )
+        if self.extra_features > 0:
+            extra_feats = self.map_to_extra_features(latent_samples)
+            latent_samples = np.hstack((latent_samples, extra_feats))
+        return latent_samples
+
+    def generate_outlier_samples(self, n_samples):
+        if n_samples == 0:
+            return np.empty((0, self.relevant_features)), np.empty((0, self.n_latent_dim))
+        chosen_centroids = self.outlier_centroids[
+            np.random.choice(self.n_high_freq_objects, size=n_samples)
+        ]
+        noise1 = np.random.normal(
+            loc=0.0,
+            scale=self.high_freq_objects_spread,
+            size=(n_samples, self.relevant_features),
+        )
+        noise2 = np.random.normal(
+            loc=0.0,
+            scale=self.high_freq_objects_spread,
+            size=(n_samples, self.relevant_features),
+        )
+        # Wrap around the torus
+        outlier_samples = (chosen_centroids + noise1) % self.torus_period
+        chosen_centroids = (chosen_centroids + noise2) % self.torus_period
+        if self.extra_features > 0:
+            extra_feats = self.map_to_extra_features(outlier_samples)
+            outlier_samples = np.hstack((outlier_samples, extra_feats))
+            centroids_extra_feats = self.map_to_extra_features(chosen_centroids)
+            chosen_centroids = np.hstack((chosen_centroids, centroids_extra_feats))
+        return chosen_centroids, outlier_samples
+
+    def initialize_data_structure(self):
+        # Build noise maps via parent, then store per-map (min, max) for
+        # normalising interpolated values into [0, torus_period).
+        super().initialize_data_structure()
+        self.extra_features_map_range = [
+            (m.min(), m.max()) for m in self.extra_features_map
+        ]
+
+    def map_to_extra_features(self, P):
+        if self.extra_features == 0:
+            return np.empty((P.shape[0], 0))
+        extra_feats = np.zeros((P.shape[0], self.extra_features))
+        for i in range(self.extra_features):
+            limits = [(0.0, self.torus_period) for _ in range(self.relevant_features)]
+            raw = interpolate_nd_noise(
+                noise=self.extra_features_map[i],
+                limits=limits,
+                P=P,
+            )
+            # Normalise raw noise values to [0, torus_period) using the
+            # global min/max of the map, then wrap to keep them on the torus.
+            lo, hi = self.extra_features_map_range[i]
+            extra_feats[:, i] = ((raw - lo) / (hi - lo) * self.torus_period) % self.torus_period
+        return extra_feats
+
+    # ------------------------------------------------------------------
+    # Overridden distance / geometry methods
+    # ------------------------------------------------------------------
+
+    def compute_closest_stimulus(self, latent_features_probe, latent_features_stim):
+        # Use all latent dimensions (consistent with LatentFeatureDataset),
+        # wrapping every dimension toroidally.
+        diff = latent_features_probe[:, np.newaxis, :] - latent_features_stim
+        diff = (diff + self.torus_period / 2) % self.torus_period - self.torus_period / 2
+        prob_to_stim_dist = np.linalg.norm(diff, axis=-1)
+        batch_size = latent_features_probe.shape[0]
+        closest_stim_to_probe = np.argmin(prob_to_stim_dist, axis=-1)
+        closest_stim_to_probe_one_hot = np.zeros((batch_size, self.obj_per_trial))
+        closest_stim_to_probe_one_hot[np.arange(batch_size), closest_stim_to_probe] = 1
+        return closest_stim_to_probe_one_hot
+
+    def sample_uniform_latent(self, points_per_dim=100):
+        axes = [
+            np.linspace(0.0, self.torus_period, points_per_dim, endpoint=False)
+            for _ in range(self.n_latent_dim)
+        ]
+        mesh = np.meshgrid(*axes)
+        latent_points = np.stack(mesh, axis=-1).reshape(-1, self.n_latent_dim)
+        observations = self.latent_to_observation(latent_points)
+        return latent_points, observations
+
+
+class RangeFeatureDataset(LatentFeatureDataset):
+
+    def __init__(self, options):
+        super().__init__(options)
+
 
 def create_covariance_matrix(n_dims, variance, correlations):
     """
@@ -345,6 +508,12 @@ def create_covariance_matrix(n_dims, variance, correlations):
             corr_idx += 1
 
     return cov_matrix
+
+
+
+
+
+
 
 
 def smooth_nd_noise(

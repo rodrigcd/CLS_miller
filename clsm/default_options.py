@@ -40,21 +40,24 @@ default_data_options.objects_per_trial = 5
 default_agent_options = Options()
 
 # Inference parameters
+default_agent_options.seed = default_data_options.seed
 default_agent_options.decision_noise = 0.01
 default_agent_options.n_objects_per_trial = default_data_options.objects_per_trial
 default_agent_options.betas_per_coord = 50
+default_agent_options.beta_regularization = 0.01
 default_agent_options.initial_beta = 15.0
 default_agent_options.stimulus_range = (0, 3)
 default_agent_options.beta_tolerance = 0.05  # Percentage of edge space in beta support
 
 # Encoder parameters
 default_agent_options.similarity_space_dim = 2
+default_agent_options.weight_scale = 0.1
 default_agent_options.encoder_weights = np.random.normal(size=(default_agent_options.similarity_space_dim,
-                                                       default_data_options.obs_dim))
+                                                       default_data_options.obs_dim)) * default_agent_options.weight_scale
 default_agent_options.encoder_bias = np.random.normal(loc=0.5,
-                                              size=(default_agent_options.similarity_space_dim))
+                                              size=(default_agent_options.similarity_space_dim)) * default_agent_options.weight_scale
 default_agent_options.beta_learning_rate = 1.0
 default_agent_options.W_b_learning_rate = 0.005
 default_agent_options.weight_reg = 0.005
 default_agent_options.n_updates = 20000
-default_agent_options.save_beta_every = 1000
+default_agent_options.save_beta_every = 2000

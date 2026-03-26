@@ -3,12 +3,14 @@ from jax import jit, vmap, value_and_grad
 from functools import partial
 from jax.scipy.signal import convolve
 import numpy as np
+import copy
 
 
 class StimulusMatchingAgent(object):
 
     def __init__(self, options):
         self.default_options = options
+        np.random.seed(options.seed)
 
         # Inference parameters
         self.decision_noise = options.decision_noise
@@ -17,6 +19,7 @@ class StimulusMatchingAgent(object):
         self.initial_beta = options.initial_beta
         self.stimulus_range = options.stimulus_range
         self.beta_tolerance = options.beta_tolerance
+        self.beta_reg = options.beta_regularization
 
         # Encoder parameters
         self.W0 = options.encoder_weights  # shape (similarity_space_dim, obs_dim)
@@ -69,12 +72,17 @@ class StimulusMatchingAgent(object):
     def encode(self, x):
         return batch_softplus_encoder(x, self.W, self.b)
 
-    def get_beta_per_obs(self, sim_proj):
+    def many_stim_encode(self, x_stim_batch):
+        return batch_stim_softplus_encoder(x_stim_batch, self.W, self.b)
+
+    def get_beta_per_obs(self, sim_proj, custom_beta=None):
         # obs.shape = (batch_size, sim_space)
+        if custom_beta is None:
+            beta = self.beta
         stim_to_beta_dist = n_by_m_stim_distances(sim_proj, self.beta_s_range)
         beta_index = jnp.argmin(stim_to_beta_dist, axis=1)
-        beta_per_sj = self.beta[beta_index]
-        return np.array(beta_per_sj)
+        beta_per_sj = beta[beta_index]
+        return np.array(beta_per_sj), np.array(beta_index)
 
 
     def batch_gen_prob(self, probe_o_array, all_oj_array, closest_to_probe_array):
@@ -96,9 +104,27 @@ class StimulusMatchingAgent(object):
                                                         self.decision_noise)
         self.W = self.W - self.W_b_learning_rate * W_grad - self.weight_reg * self.W
         self.b = self.b - self.W_b_learning_rate * b_grad - self.weight_reg * self.b
-        self.beta = self.beta - self.beta_learning_rate * beta_grad
+        # Regularize only betas where their gradients are non-zero
+        # (so only the ones that are actually being used)
+        beta_reg = self.beta_reg * (beta_grad != 0)
+        self.beta = self.beta - self.beta_learning_rate * beta_grad - beta_reg * self.beta
         self.adjust_beta_range(probe_o_array)
+        return nll, W_grad, b_grad, (beta_grad - beta_reg * self.beta)
+
+    def compute_gradients (self, probe_o_array, all_oj_array, closest_to_probe_array):
+        # If you want the gradients for a specific point, you probably
+        # need to have that point as part of the stimuli in the batch with
+        # randomized probe and the rest of the stimulus
+        nll, W_grad, b_grad, beta_grad = all_gradients(probe_o_array, all_oj_array,
+                                                        closest_to_probe_array,
+                                                        self.W, self.b, self.beta, self.beta_s_range,
+                                                        self.decision_noise)
         return nll, W_grad, b_grad, beta_grad
+
+    def negative_log_likelihood(self, probe_o_array, all_oj_array, closest_to_probe_array):
+        return negative_log_likelihood(probe_o_array, all_oj_array, closest_to_probe_array,
+                                       self.W, self.b, self.beta, self.beta_s_range,
+                                       self.decision_noise)
 
     def adjust_beta_range(self, probe_o_array):
         s_o_sim_space = self.encode(probe_o_array)
@@ -113,6 +139,9 @@ class StimulusMatchingAgent(object):
         self.beta_s_range = np.array(beta_s_range).T
         #print(np.min(self.beta_s_range, axis=0), np.max(self.beta_s_range, axis=0))
         #print("#######")
+
+    def get_copy(self):
+        return copy.deepcopy(self)
 
 def safe_exp(x):
     # Clip x to avoid overflow (approx 88 for float32)
@@ -183,7 +212,7 @@ def negative_log_likelihood(probe_o_array, all_oj_array, closest_to_probe, W, b,
     batch_gen_prob = batch_obs_stim_gen_prob(probe_o_array,
                                              all_oj_array, closest_to_probe, W, b,
                                              beta, beta_s_range, noise)
-    return -jnp.mean(jnp.log(batch_gen_prob) + 1e-10)
+    return -jnp.mean(jnp.log(batch_gen_prob + 1e-10))
 
 
 @jit
