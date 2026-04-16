@@ -59,5 +59,6 @@ default_agent_options.encoder_bias = np.random.normal(loc=0.5,
 default_agent_options.beta_learning_rate = 1.0
 default_agent_options.W_b_learning_rate = 0.005
 default_agent_options.weight_reg = 0.005
+default_agent_options.use_adam_update = False
 default_agent_options.n_updates = 20000
 default_agent_options.save_beta_every = 2000

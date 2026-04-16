@@ -147,6 +147,75 @@ def safe_exp(x):
     # Clip x to avoid overflow (approx 88 for float32)
     return jnp.exp(jnp.clip(x, a_max=80.0))
 
+class SimSpaceAgent(StimulusMatchingAgent):
+    """
+    Simplified agent where beta is a scalar constant that uniformly scales
+    distances in similarity space. Beta is never optimised — only the encoder
+    weights W and b are learned.
+
+    This removes the expensive spatial beta grid (betas_per_coord^sim_dim
+    entries) and the nearest-neighbour lookup performed on every forward pass,
+    making each update significantly cheaper than StimulusMatchingAgent.
+    """
+
+    def __init__(self, options):
+        super().__init__(options)
+        self.use_adam_update = options.use_adam_update
+        if self.use_adam_update:
+            self.adam_m_W = np.zeros_like(self.W)
+            self.adam_m_b = np.zeros_like(self.b)
+            self.adam_v_W = np.zeros_like(self.W)
+            self.adam_v_b = np.zeros_like(self.b)
+            self.adam_t   = 0
+
+    # ------------------------------------------------------------------
+    # Override _init_routine to skip the spatial beta grid entirely
+    # ------------------------------------------------------------------
+
+    def _init_routine(self):
+        self.beta = float(self.initial_beta)
+
+    # ------------------------------------------------------------------
+    # Overridden methods — delegate to scalar-beta functions below
+    # ------------------------------------------------------------------
+
+    def batch_gen_prob(self, probe_o_array, all_oj_array, closest_to_probe_array):
+        return batch_obs_stim_gen_prob_scalar(
+            probe_o_array, all_oj_array, closest_to_probe_array,
+            self.W, self.b, self.beta, self.decision_noise)
+
+    def update(self, probe_o_array, all_oj_array, closest_to_probe_array):
+        nll, W_grad, b_grad = W_b_gradients(
+            probe_o_array, all_oj_array, closest_to_probe_array,
+            self.W, self.b, self.beta, self.decision_noise)
+        if self.use_adam_update:
+            self.adam_t += 1
+            self.W, self.adam_m_W, self.adam_v_W = adam_update(
+                self.W, W_grad, self.adam_m_W, self.adam_v_W,
+                self.adam_t, self.W_b_learning_rate, self.weight_reg)
+            self.b, self.adam_m_b, self.adam_v_b = adam_update(
+                self.b, b_grad, self.adam_m_b, self.adam_v_b,
+                self.adam_t, self.W_b_learning_rate, self.weight_reg)
+        else:
+            self.W = self.W - self.W_b_learning_rate * W_grad - self.weight_reg * self.W
+            self.b = self.b - self.W_b_learning_rate * b_grad - self.weight_reg * self.b
+        return nll, W_grad, b_grad
+
+    def negative_log_likelihood(self, probe_o_array, all_oj_array, closest_to_probe_array):
+        return negative_log_likelihood_scalar(
+            probe_o_array, all_oj_array, closest_to_probe_array,
+            self.W, self.b, self.beta, self.decision_noise)
+
+    def compute_gradients(self, probe_o_array, all_oj_array, closest_to_probe_array):
+        return W_b_gradients(
+            probe_o_array, all_oj_array, closest_to_probe_array,
+            self.W, self.b, self.beta, self.decision_noise)
+
+
+# ======================================================================
+# Scalar-beta JAX functions (no spatial beta grid or lookup)
+# ======================================================================
+
 @jit
 def distance(si, sj):
     dist = jnp.linalg.norm(si - sj)
@@ -259,125 +328,47 @@ def linear_rescaling(x, new_min, new_max):
 def all_feat_rescaling(x, new_min, new_max):
     return vmap(linear_rescaling, in_axes=(1, 0, 0))(x, new_min, new_max)
 
-##### Below is for legacy purposes but I'm not sure it works
-#
-# @jit
-# def batch_nll(probe_s_array, all_sj_array, beta, beta_s_range, noise):
-#     probs = batch_probes_stimuli_gen_prob(probe_s_array, all_sj_array, beta, beta_s_range, noise)
-#     nll = -jnp.mean(jnp.log(probs + 1e-10))  # Adding a small constant to avoid log(0)
-#     return nll
-#
-#
-# @jit
-# def many_probes_gen_prob(probe_s_array, all_sj, beta, beta_s_range, noise):
-#     return vmap(lambda probe_s: gen_prob(probe_s, all_sj, beta, beta_s_range, noise))(probe_s_array)
-#
-# def get_closest_beta(stimulus, betas, beta_s_range):
-#     idx = (jnp.abs(beta_s_range - stimulus)).argmin()
-#     return betas[idx], idx
-#
-# def multiple_stim_closest_betas(stimuli, betas, beta_s_range):
-#     return vmap(lambda s: get_closest_beta(s, betas, beta_s_range))(stimuli)
-#
-# @jit
-# def available_information(prob, n_samples):
-#     return prob*jnp.log2(n_samples*prob) + (1-prob)*jnp.log2(n_samples/(n_samples-1)*(1-prob))
-#
-# @partial(jit, static_argnums=0)
-# def gaussian_kernel_1d(kernel_size: int, sigma: float):
-#     radius = kernel_size // 2
-#     x = jnp.arange(-radius, radius + 1)
-#     kernel = jnp.exp(-0.5 * (x / sigma) ** 2)
-#     return kernel / kernel.sum()
-#
-# @partial(jit, static_argnums=1)
-# def gaussian_convolve_1d(signal: jnp.ndarray,
-#                          kernel_size: int,
-#                          sigma: float):
-#     """
-#     Convolve a 1D signal with a Gaussian kernel.
-#
-#     Args:
-#         signal: shape (N,)
-#         kernel_size: odd integer
-#         sigma: standard deviation of the Gaussian
-#         mode: 'same', 'valid', or 'full'
-#
-#     Returns:
-#         Convolved signal
-#     """
-#     kernel = gaussian_kernel_1d(kernel_size, sigma)
-#     return convolve(signal, kernel, mode="same")
-#
-# @jit
-# def negative_log_likelihood(beta, all_sj, probe_s_array, noise, beta_s_range):
-#     pred_probs = jnp.mean(many_probes_gen_prob(probe_s_array, all_sj, beta, beta_s_range, noise))
-#     nll = -jnp.log(pred_probs + 1e-10)  # Adding a small constant to avoid log(0)
-#     return nll
-#
-# @jit
-# def beta_gradient(beta, all_sj, probe_s_array, noise, beta_s_range):
-#     return value_and_grad(negative_log_likelihood, argnums=0)(beta, all_sj, probe_s_array, noise, beta_s_range)
-#
-# @partial(jit, static_argnums=-2)
-# def smooth_beta_gradient(beta, all_sj, probe_s_array, noise, beta_s_range, kernel_size, kernel_sigma):
-#     nll, gradients = value_and_grad(negative_log_likelihood, argnums=0)(beta, all_sj, probe_s_array, noise, beta_s_range)
-#     smooth_gradients = gaussian_convolve_1d(gradients, kernel_size, kernel_sigma)
-#     return nll, smooth_gradients
-#
-# @jit
-# def relu_encoder(x, W, b):
-#     return jnp.maximum(0, jnp.dot(W, x) + b)
-#
-# @jit
-# def batch_relu_encoder(x_batch, W, b):
-#     return vmap(relu_encoder, in_axes=(0, None, None))(x_batch, W, b)
-#
-# @jit
-# def batch_stim_relu_encoder(x_batch, W, b):
-#     return vmap(batch_relu_encoder, in_axes=(0, None, None))(x_batch, W, b)
-#
 
-#
-# @jit
-# def closest_entry(tensor, points):
-#     """
-#         Find the index of the closest entry in a tensor to each point.
-#
-#         Parameters:
-#         -----------
-#         tensor : jnp.ndarray
-#             Shape: (M,) * N + (N,)
-#             An N-dimensional grid where each cell stores an N-dim coordinate.
-#         points : jnp.ndarray
-#             Shape: (P, N)
-#             P points in N-dimensional space.
-#
-#         Returns:
-#         --------
-#         indices : jnp.ndarray
-#             Shape: (P, N)
-#             The N-dimensional index into the tensor of the closest entry for each point.
-#         """
-#     N = points.shape[-1]
-#     grid_shape = tensor.shape[:N]  # (M,) * N
-#
-#     # Flatten the grid from (M, M, ..., M, N) -> (M^N, N)
-#     flat_tensor = tensor.reshape(-1, N)
-#
-#     def closest_for_one_point(point):
-#         # point: (N,)
-#         # Compute squared distances to all grid entries: (M^N,)
-#         diffs = flat_tensor - point[None, :]  # (M^N, N)
-#         sq_dists = jnp.sum(diffs ** 2, axis=-1)  # (M^N,)
-#
-#         # Flat index of the closest entry
-#         flat_idx = jnp.argmin(sq_dists)  # scalar
-#
-#         # Convert flat index back to N-dim index
-#         nd_idx = jnp.array(jnp.unravel_index(flat_idx, grid_shape))  # (N,)
-#         return nd_idx
-#
-#     # vmap over the P points
-#     indices = vmap(closest_for_one_point)(points)  # (P, N)
-#     return indices
+@jit
+def gen_prob_scalar(probe_s, all_sj, closest_to_probe, beta, noise):
+    all_distances = batch_stim_distances(probe_s, all_sj)
+    argmin_dist = jnp.argmax(closest_to_probe)
+    min_dist = all_distances[argmin_dist]
+    numerator = safe_exp(-min_dist * beta) + noise
+    denominator = noise * len(all_distances) + jnp.sum(safe_exp(-all_distances * beta))
+    return numerator / denominator
+
+@jit
+def batch_gen_prob_scalar(probe_s_array, all_sj_array, closest_to_probe, beta, noise):
+    return vmap(gen_prob_scalar, in_axes=(0, 0, 0, None, None))(
+        probe_s_array, all_sj_array, closest_to_probe, beta, noise)
+
+@jit
+def batch_obs_stim_gen_prob_scalar(probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise):
+    probe_s_array = batch_softplus_encoder(probe_o_array, W, b)
+    all_sj_array = batch_stim_softplus_encoder(all_oj_array, W, b)
+    return batch_gen_prob_scalar(probe_s_array, all_sj_array, closest_to_probe, beta, noise)
+
+@jit
+def negative_log_likelihood_scalar(probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise):
+    batch_gp = batch_obs_stim_gen_prob_scalar(
+        probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise)
+    return -jnp.mean(jnp.log(batch_gp + 1e-10))
+
+@jit
+def W_b_gradients(probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise):
+    nll, grads = value_and_grad(negative_log_likelihood_scalar, argnums=(3, 4))(
+        probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise)
+    W_grad, b_grad = grads
+    return nll, W_grad, b_grad
+
+@jit
+def adam_update(param, grad, m, v, t, lr, weight_reg):
+    b1, b2, eps = 0.9, 0.999, 1e-8
+    m_new   = b1 * m + (1 - b1) * grad
+    v_new   = b2 * v + (1 - b2) * grad ** 2
+    m_hat   = m_new / (1 - b1 ** t)
+    v_hat   = v_new / (1 - b2 ** t)
+    p_new   = param - lr * m_hat / (jnp.sqrt(v_hat) + eps) - weight_reg * param
+    return p_new, m_new, v_new
+

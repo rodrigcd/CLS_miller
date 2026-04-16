@@ -460,6 +460,178 @@ class TorusDataset(LatentFeatureDataset):
         return latent_points, observations
 
 
+class PeriodicDataset1D(object):
+    """
+    Simple 1D periodic stimulus dataset.
+
+    Stimuli are scalars sampled uniformly from [0, period). Distances are
+    measured on a ring so that the far right and far left of the range are
+    adjacent. The label returned by sample_batch is a one-hot vector indicating
+    which of the trial stimuli is closest to the probe under periodic distance.
+
+    Parameters
+    ----------
+    options : Options
+        Required: seed, period, n_objects_per_trial, batch_size.
+    """
+
+    def __init__(self, options):
+        self.default_options = options
+        self.seed = options.seed
+        np.random.seed(self.seed)
+        self.period = float(options.period)
+        self.obj_per_trial = options.n_objects_per_trial
+        self.batch_size = options.batch_size
+
+    def reset_parameters(self):
+        self.__init__(self.default_options)
+
+    def _periodic_dist(self, probe, stim):
+        """Periodic distance between probe (N,) and stim (N, K) arrays."""
+        d = np.abs(probe[:, np.newaxis] - stim)           # (N, K)
+        return np.minimum(d, self.period - d)              # (N, K)
+
+    def compute_closest_stimulus(self, probe_samples, stim_samples):
+        """
+        Parameters
+        ----------
+        probe_samples : ndarray, shape (batch_size,)
+        stim_samples  : ndarray, shape (batch_size, n_objects_per_trial)
+
+        Returns
+        -------
+        one_hot : ndarray, shape (batch_size, n_objects_per_trial)
+        """
+        dist = self._periodic_dist(probe_samples, stim_samples)  # (N, K)
+        closest = np.argmin(dist, axis=-1)                        # (N,)
+        batch_size = probe_samples.shape[0]
+        one_hot = np.zeros((batch_size, self.obj_per_trial))
+        one_hot[np.arange(batch_size), closest] = 1.0
+        return one_hot
+
+    def sample_batch(self, batch_size=None):
+        """
+        Sample a batch of 1D periodic trials.
+
+        Returns
+        -------
+        probe_samples : ndarray, shape (batch_size,)
+            Probe stimulus values in [0, period).
+        stim_samples : ndarray, shape (batch_size, n_objects_per_trial)
+            Stimulus set values in [0, period).
+        closest_stim_to_probe_one_hot : ndarray, shape (batch_size, n_objects_per_trial)
+            One-hot label of the stimulus closest to the probe under periodic distance.
+        """
+        if batch_size is None:
+            batch_size = self.batch_size
+        probe_samples = np.random.uniform(0.0, self.period, size=(batch_size,))
+        stim_samples = np.random.uniform(0.0, self.period, size=(batch_size, self.obj_per_trial))
+        one_hot = self.compute_closest_stimulus(probe_samples, stim_samples)
+        return probe_samples, stim_samples, one_hot
+
+
+class Composed1D(object):
+    """
+    Composed multi-dimensional periodic dataset built from N PeriodicDataset1D instances.
+
+    Each sub-dataset contributes one dimension. Probes and stimuli become
+    vectors of length N. The closest-stimulus label is computed in the combined
+    space using a selectable distance measure.
+
+    Parameters
+    ----------
+    datasets : list of PeriodicDataset1D
+        One dataset per dimension. All must share the same n_objects_per_trial.
+    distance : {'squared', 'min'}
+        How to aggregate per-dimension periodic distances when finding the
+        closest stimulus:
+          'squared' — sum of squared periodic distances across dimensions
+                      (periodic Euclidean squared distance).
+          'min'     — minimum periodic distance across dimensions
+                      (closest dimension wins).
+    """
+
+    def __init__(self, datasets, distance='squared'):
+        assert len(datasets) >= 1, "Need at least one dataset."
+        obj_per_trial = datasets[0].obj_per_trial
+        assert all(ds.obj_per_trial == obj_per_trial for ds in datasets), \
+            "All datasets must have the same n_objects_per_trial."
+        assert distance in ('squared', 'min'), \
+            "distance must be 'squared' or 'min'."
+
+        self.datasets = datasets
+        self.n_dims = len(datasets)
+        self.obj_per_trial = obj_per_trial
+        self.batch_size = datasets[0].batch_size
+        self.distance = distance
+        # Period per dimension, shape (n_dims,)
+        self._periods = np.array([ds.period for ds in datasets])
+
+    def _periodic_dist_per_dim(self, probe_samples, stim_samples):
+        """
+        Compute periodic distance along each dimension independently.
+
+        Parameters
+        ----------
+        probe_samples : ndarray, shape (batch_size, n_dims)
+        stim_samples  : ndarray, shape (batch_size, n_objects_per_trial, n_dims)
+
+        Returns
+        -------
+        dist : ndarray, shape (batch_size, n_objects_per_trial, n_dims)
+        """
+        d = np.abs(probe_samples[:, np.newaxis, :] - stim_samples)
+        return np.minimum(d, self._periods[np.newaxis, np.newaxis, :] - d)
+
+    def compute_closest_stimulus(self, probe_samples, stim_samples):
+        """
+        Parameters
+        ----------
+        probe_samples : ndarray, shape (batch_size, n_dims)
+        stim_samples  : ndarray, shape (batch_size, n_objects_per_trial, n_dims)
+
+        Returns
+        -------
+        one_hot : ndarray, shape (batch_size, n_objects_per_trial)
+        """
+        per_dim = self._periodic_dist_per_dim(probe_samples, stim_samples)
+        # per_dim: (batch_size, n_objects_per_trial, n_dims)
+        if self.distance == 'squared':
+            dist = np.sum(per_dim ** 2, axis=-1)   # (batch_size, n_objects_per_trial)
+        else:  # 'min'
+            dist = np.min(per_dim, axis=-1)         # (batch_size, n_objects_per_trial)
+
+        closest = np.argmin(dist, axis=-1)          # (batch_size,)
+        batch_size = probe_samples.shape[0]
+        one_hot = np.zeros((batch_size, self.obj_per_trial))
+        one_hot[np.arange(batch_size), closest] = 1.0
+        return one_hot
+
+    def sample_batch(self, batch_size=None):
+        """
+        Sample a batch from each sub-dataset and stack into N-dimensional trials.
+
+        Returns
+        -------
+        probe_samples : ndarray, shape (batch_size, n_dims)
+        stim_samples  : ndarray, shape (batch_size, n_objects_per_trial, n_dims)
+        closest_stim_to_probe_one_hot : ndarray, shape (batch_size, n_objects_per_trial)
+        """
+        if batch_size is None:
+            batch_size = self.batch_size
+
+        probes, stims = [], []
+        for ds in self.datasets:
+            p, s, _ = ds.sample_batch(batch_size=batch_size)
+            probes.append(p)   # (batch_size,)
+            stims.append(s)    # (batch_size, n_objects_per_trial)
+
+        probe_samples = np.stack(probes, axis=-1)   # (batch_size, n_dims)
+        stim_samples  = np.stack(stims,  axis=-1)   # (batch_size, n_objects_per_trial, n_dims)
+        one_hot = self.compute_closest_stimulus(probe_samples, stim_samples)
+        return probe_samples, stim_samples, one_hot
+
+
 class RangeFeatureDataset(LatentFeatureDataset):
 
     def __init__(self, options):
