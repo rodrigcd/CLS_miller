@@ -8,6 +8,7 @@ def load_plot_config(use_latex=False):
     # Configure figure
     #     matplotlib.rc('font', **{'family': 'Helvetica'})
     # matplotlib.rcParams['figure.dpi'] = 1000
+    plt.style.use("default")
     TICK_SIZE = 2
 
     SMALL_SIZE = 8

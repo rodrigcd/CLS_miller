@@ -31,7 +31,7 @@ class LatentFeatureDataset(object):
 
         # Observation space parameters
         self.obs_dim = options.obs_dim
-        self.decoder_func = batch_relu_decoder#options.decoder_func
+        self.decoder_func = batch_tanh_decoder#batch_relu_decoder#options.decoder_func
         self.decoder_weights = options.decoder_weights
         self.decoder_bias = options.decoder_bias
 
@@ -350,7 +350,10 @@ class TorusDataset(LatentFeatureDataset):
     def __init__(self, options, torus_period=2 * np.pi):
         # Must be set before super().__init__() because _init_routine ->
         # set_outlier_centroids is called inside the parent constructor.
-        self.torus_period = torus_period
+        self.torus_period    = torus_period
+        self.oversample_seam = getattr(options, 'oversample_seam', False)
+        self.seam_fraction   = getattr(options, 'seam_fraction',   0.3)
+        self.seam_width      = getattr(options, 'seam_width',      0.5)
         super().__init__(options)
 
     # ------------------------------------------------------------------
@@ -432,6 +435,87 @@ class TorusDataset(LatentFeatureDataset):
             lo, hi = self.extra_features_map_range[i]
             extra_feats[:, i] = ((raw - lo) / (hi - lo) * self.torus_period) % self.torus_period
         return extra_feats
+
+    # ------------------------------------------------------------------
+    # Seam-oversampling helpers
+    # ------------------------------------------------------------------
+
+    def _generate_seam_samples(self, batch_size):
+        """
+        Generate trials where the probe is near the seam (0 / torus_period
+        boundary) and one planted stimulus is on the opposite side, so the
+        correct answer requires crossing the seam.
+
+        Returns
+        -------
+        probe_lat : ndarray, shape (batch_size, n_latent_dim)
+        stim_lat  : ndarray, shape (batch_size, obj_per_trial, n_latent_dim)
+        """
+        T = self.torus_period
+
+        # Each trial: probe near 0 or near T
+        near_zero    = np.random.rand(batch_size) < 0.5         # (B,)
+        probe_offset = np.random.uniform(0, self.seam_width,
+                                         size=(batch_size, self.relevant_features))
+        probe_rel = np.where(near_zero[:, np.newaxis],
+                             probe_offset,
+                             T - probe_offset)                   # (B, rel)
+
+        # Planted stimulus on the opposite side of the seam
+        plant_offset = np.random.uniform(0, self.seam_width,
+                                         size=(batch_size, self.relevant_features))
+        planted_rel  = np.where(near_zero[:, np.newaxis],
+                                T - plant_offset,
+                                plant_offset)                    # (B, rel)
+
+        # Remaining stimuli: uniform across the whole period
+        rest_rel = np.random.uniform(0, T,
+                                     size=(batch_size,
+                                           self.obj_per_trial - 1,
+                                           self.relevant_features))
+
+        stim_rel = np.concatenate(
+            [planted_rel[:, np.newaxis, :], rest_rel], axis=1)  # (B, obj, rel)
+
+        # Append extra features if present
+        if self.extra_features > 0:
+            probe_extra = self.map_to_extra_features(probe_rel)
+            probe_lat   = np.hstack([probe_rel, probe_extra])
+
+            stim_lat_list = []
+            for j in range(self.obj_per_trial):
+                sj_extra = self.map_to_extra_features(stim_rel[:, j, :])
+                stim_lat_list.append(np.hstack([stim_rel[:, j, :], sj_extra]))
+            stim_lat = np.stack(stim_lat_list, axis=1)
+        else:
+            probe_lat = probe_rel
+            stim_lat  = stim_rel
+
+        return probe_lat, stim_lat
+
+    def sample_latent_batch(self, batch_size=None):
+        if batch_size is None:
+            batch_size = self.batch_size
+
+        if not self.oversample_seam:
+            return super().sample_latent_batch(batch_size)
+
+        n_seam   = int(batch_size * self.seam_fraction)
+        n_normal = batch_size - n_seam
+
+        seam_probe, seam_stim = self._generate_seam_samples(n_seam)
+
+        if n_normal > 0:
+            norm_probe, norm_stim = super().sample_latent_batch(n_normal)
+            probe = np.concatenate([norm_probe, seam_probe], axis=0)
+            stim  = np.concatenate([norm_stim,  seam_stim],  axis=0)
+        else:
+            probe = seam_probe
+            stim  = seam_stim
+
+        # Shuffle so seam trials are not always at the end of the batch
+        idx = np.random.permutation(batch_size)
+        return probe[idx], stim[idx]
 
     # ------------------------------------------------------------------
     # Overridden distance / geometry methods
@@ -803,3 +887,13 @@ def relu_decoder(z, W, b):
 @jit
 def batch_relu_decoder(z_batch, W, b):
     return vmap(relu_decoder, in_axes=(0, None, None))(z_batch, W, b)
+
+@jit
+def tanh_decoder(z, W, b):
+    return jnp.tanh(jnp.dot(W, z) + b)
+
+@jit
+def batch_tanh_decoder(z_batch, W, b):
+    return vmap(tanh_decoder, in_axes=(0, None, None))(z_batch, W, b)
+
+from .sounds_data import SoundsDataGenerator

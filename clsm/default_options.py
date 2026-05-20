@@ -30,6 +30,20 @@ default_data_options.decoder_bias = np.random.normal(loc=0.5, size=(default_data
 default_data_options.n_high_freq_objects = 0 # Number of points being oversampled
 default_data_options.high_freq_objects_spread = 0.05  # Spread of the oversampled points
 default_data_options.proportion_of_outlier_trials = 0.0  # Proportion of trials that are outliers
+# SoundsDataGenerator parameters
+default_data_options.n_min         = 0.0    # Lowest note number (semitones)
+default_data_options.n_max         = 36.0   # Highest note number (3 octaves above n_min)
+default_data_options.n_min             = 0.0    # SoundsDataGenerator: lowest note number
+default_data_options.n_max             = 36.0   # SoundsDataGenerator: highest note number (3 oct)
+default_data_options.chroma_weight     = 1.0    # Weight of circular chroma component
+default_data_options.height_weight     = 1/12   # Weight of linear height component per semitone
+default_data_options.oversample_octave = False  # SoundsDataGenerator: oversample octave-apart trials
+default_data_options.octave_fraction   = 0.3    # Fraction of batch that are octave trials
+default_data_options.octave_width      = 0.5    # Semitone tolerance around the octave target
+
+default_data_options.oversample_seam = False  # TorusDataset: oversample probe-near-seam trials
+default_data_options.seam_fraction   = 0.3    # Fraction of batch that are seam-crossing trials
+default_data_options.seam_width      = 0.5    # Width of seam region (same units as torus_period)
 
 # Other parameters  (we probably don't need this one)
 default_data_options.dataset_size = 10000
@@ -59,6 +73,7 @@ default_agent_options.encoder_bias = np.random.normal(loc=0.5,
 default_agent_options.beta_learning_rate = 1.0
 default_agent_options.W_b_learning_rate = 0.005
 default_agent_options.weight_reg = 0.005
+default_agent_options.activity_reg = 0.0
 default_agent_options.use_adam_update = False
 default_agent_options.n_updates = 20000
 default_agent_options.save_beta_every = 2000

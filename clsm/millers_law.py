@@ -161,6 +161,7 @@ class SimSpaceAgent(StimulusMatchingAgent):
     def __init__(self, options):
         super().__init__(options)
         self.use_adam_update = options.use_adam_update
+        self.activity_reg = options.activity_reg
         if self.use_adam_update:
             self.adam_m_W = np.zeros_like(self.W)
             self.adam_m_b = np.zeros_like(self.b)
@@ -185,9 +186,9 @@ class SimSpaceAgent(StimulusMatchingAgent):
             self.W, self.b, self.beta, self.decision_noise)
 
     def update(self, probe_o_array, all_oj_array, closest_to_probe_array):
-        nll, W_grad, b_grad = W_b_gradients(
+        total_loss, W_grad, b_grad, nll, probe_s, all_sj = W_b_gradients(
             probe_o_array, all_oj_array, closest_to_probe_array,
-            self.W, self.b, self.beta, self.decision_noise)
+            self.W, self.b, self.beta, self.decision_noise, self.activity_reg)
         if self.use_adam_update:
             self.adam_t += 1
             self.W, self.adam_m_W, self.adam_v_W = adam_update(
@@ -199,7 +200,7 @@ class SimSpaceAgent(StimulusMatchingAgent):
         else:
             self.W = self.W - self.W_b_learning_rate * W_grad - self.weight_reg * self.W
             self.b = self.b - self.W_b_learning_rate * b_grad - self.weight_reg * self.b
-        return nll, W_grad, b_grad
+        return total_loss, nll, W_grad, b_grad, probe_s, all_sj
 
     def negative_log_likelihood(self, probe_o_array, all_oj_array, closest_to_probe_array):
         return negative_log_likelihood_scalar(
@@ -209,7 +210,7 @@ class SimSpaceAgent(StimulusMatchingAgent):
     def compute_gradients(self, probe_o_array, all_oj_array, closest_to_probe_array):
         return W_b_gradients(
             probe_o_array, all_oj_array, closest_to_probe_array,
-            self.W, self.b, self.beta, self.decision_noise)
+            self.W, self.b, self.beta, self.decision_noise, self.activity_reg)
 
 
 # ======================================================================
@@ -218,8 +219,8 @@ class SimSpaceAgent(StimulusMatchingAgent):
 
 @jit
 def distance(si, sj):
-    dist = jnp.linalg.norm(si - sj)
-    return dist
+    diff = si - sj
+    return jnp.sqrt(jnp.sum(diff ** 2) + 1e-12)
 
 @jit
 def batch_stim_distances(s, all_sj):
@@ -356,11 +357,24 @@ def negative_log_likelihood_scalar(probe_o_array, all_oj_array, closest_to_probe
     return -jnp.mean(jnp.log(batch_gp + 1e-10))
 
 @jit
-def W_b_gradients(probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise):
-    nll, grads = value_and_grad(negative_log_likelihood_scalar, argnums=(3, 4))(
-        probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise)
-    W_grad, b_grad = grads
-    return nll, W_grad, b_grad
+def W_b_gradients(probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise, activity_reg):
+    def loss(W, b):
+        probe_s = batch_softplus_encoder(probe_o_array, W, b)
+        all_sj  = batch_stim_softplus_encoder(all_oj_array, W, b)
+        batch_gp = batch_gen_prob_scalar(probe_s, all_sj, closest_to_probe, beta, noise)
+        nll = -jnp.mean(jnp.log(batch_gp + 1e-10))
+        return nll + activity_reg * (jnp.mean(probe_s ** 2) + jnp.mean(all_sj**2)), (nll, probe_s, all_sj)
+
+    (total_loss, (nll, probe_s, all_sj)), (W_grad, b_grad) = value_and_grad(
+        loss, argnums=(0, 1), has_aux=True)(W, b)
+    return total_loss, W_grad, b_grad, nll, probe_s, all_sj
+#
+# @jit
+# def all_iter_variables(probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise):
+#     probe_s_array = batch_softplus_encoder(probe_o_array, W, b)
+#     all_sj_array = batch_stim_softplus_encoder(all_oj_array, W, b)
+#     batch_gp = batch_gen_prob_scalar(probe_s_array, all_sj_array, closest_to_probe, beta, noise)
+#     nnl = -jnp.mean(jnp.log(batch_gp + 1e-10))
 
 @jit
 def adam_update(param, grad, m, v, t, lr, weight_reg):
