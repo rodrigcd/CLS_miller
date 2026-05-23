@@ -5,6 +5,7 @@ import numpy as np
 
 default_data_options = Options()
 default_data_options.seed = 0
+np.random.seed(default_data_options.seed)
 
 # Relevant feature space parameters
 default_data_options.n_latent_dim = 2
@@ -44,6 +45,7 @@ default_data_options.octave_width      = 0.5    # Semitone tolerance around the 
 default_data_options.oversample_seam = False  # TorusDataset: oversample probe-near-seam trials
 default_data_options.seam_fraction   = 0.3    # Fraction of batch that are seam-crossing trials
 default_data_options.seam_width      = 0.5    # Width of seam region (same units as torus_period)
+default_data_options.dim_radii       = None   # TorusDataset: per-dim radii for distance scaling + 3-D viz (e.g. [R, r])
 
 # Other parameters  (we probably don't need this one)
 default_data_options.dataset_size = 10000
@@ -57,6 +59,8 @@ default_agent_options = Options()
 default_agent_options.seed = default_data_options.seed
 default_agent_options.decision_noise = 0.01
 default_agent_options.n_objects_per_trial = default_data_options.objects_per_trial
+default_agent_options.period = None    # FixedSimSpaceAgent: period for wrapped distance (None = Euclidean)
+default_agent_options.sigma  = 0.0    # FixedSimSpaceAgent: std-dev of measurement noise on (si - sj)
 default_agent_options.betas_per_coord = 50
 default_agent_options.beta_regularization = 0.01
 default_agent_options.initial_beta = 15.0

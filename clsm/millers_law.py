@@ -1,7 +1,6 @@
 import jax.numpy as jnp
 from jax import jit, vmap, value_and_grad
 from functools import partial
-from jax.scipy.signal import convolve
 import numpy as np
 import copy
 
@@ -213,6 +212,7 @@ class SimSpaceAgent(StimulusMatchingAgent):
             self.W, self.b, self.beta, self.decision_noise, self.activity_reg)
 
 
+
 # ======================================================================
 # Scalar-beta JAX functions (no spatial beta grid or lookup)
 # ======================================================================
@@ -225,6 +225,7 @@ def distance(si, sj):
 @jit
 def batch_stim_distances(s, all_sj):
     return vmap(distance, in_axes=(None, 0))(s, all_sj)
+
 
 @jit
 def n_by_m_stim_distances(all_si, all_sj):
@@ -343,6 +344,7 @@ def gen_prob_scalar(probe_s, all_sj, closest_to_probe, beta, noise):
 def batch_gen_prob_scalar(probe_s_array, all_sj_array, closest_to_probe, beta, noise):
     return vmap(gen_prob_scalar, in_axes=(0, 0, 0, None, None))(
         probe_s_array, all_sj_array, closest_to_probe, beta, noise)
+
 
 @jit
 def batch_obs_stim_gen_prob_scalar(probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise):

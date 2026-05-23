@@ -31,7 +31,7 @@ class LatentFeatureDataset(object):
 
         # Observation space parameters
         self.obs_dim = options.obs_dim
-        self.decoder_func = batch_tanh_decoder#batch_relu_decoder#options.decoder_func
+        self.decoder_func = batch_tanh_decoder#batch_relu_decoder##batch_relu_decoder#options.decoder_func
         self.decoder_weights = options.decoder_weights
         self.decoder_bias = options.decoder_bias
 
@@ -354,7 +354,15 @@ class TorusDataset(LatentFeatureDataset):
         self.oversample_seam = getattr(options, 'oversample_seam', False)
         self.seam_fraction   = getattr(options, 'seam_fraction',   0.3)
         self.seam_width      = getattr(options, 'seam_width',      0.5)
+        # Per-dimension radii for scaled distance; set before super().__init__()
+        # so that relevant_features is available when dim_radii is finalised.
+        self._raw_dim_radii  = getattr(options, 'dim_radii', None)
         super().__init__(options)
+        # Finalise dim_radii now that relevant_features is known.
+        if self._raw_dim_radii is None:
+            self.dim_radii = np.ones(self.relevant_features)
+        else:
+            self.dim_radii = np.asarray(self._raw_dim_radii, dtype=float)
 
     # ------------------------------------------------------------------
     # Overridden initialisation helpers
@@ -451,28 +459,36 @@ class TorusDataset(LatentFeatureDataset):
         probe_lat : ndarray, shape (batch_size, n_latent_dim)
         stim_lat  : ndarray, shape (batch_size, obj_per_trial, n_latent_dim)
         """
-        T = self.torus_period
+        T   = self.torus_period
+        n_rel = self.relevant_features
 
-        # Each trial: probe near 0 or near T
-        near_zero    = np.random.rand(batch_size) < 0.5         # (B,)
-        probe_offset = np.random.uniform(0, self.seam_width,
-                                         size=(batch_size, self.relevant_features))
-        probe_rel = np.where(near_zero[:, np.newaxis],
-                             probe_offset,
-                             T - probe_offset)                   # (B, rel)
+        # For each trial, randomly pick which dimensions are near a seam.
+        # Each dimension independently with prob 0.5, but at least one per trial.
+        at_seam = np.random.rand(batch_size, n_rel) < 0.5          # (B, rel)
+        no_seam_rows = ~at_seam.any(axis=1)
+        if no_seam_rows.any():
+            fallback = np.random.randint(0, n_rel, size=no_seam_rows.sum())
+            at_seam[no_seam_rows, fallback] = True
 
-        # Planted stimulus on the opposite side of the seam
-        plant_offset = np.random.uniform(0, self.seam_width,
-                                         size=(batch_size, self.relevant_features))
-        planted_rel  = np.where(near_zero[:, np.newaxis],
-                                T - plant_offset,
-                                plant_offset)                    # (B, rel)
+        # For seam dims: probe near 0 or T (independently per dim).
+        near_zero    = np.random.rand(batch_size, n_rel) < 0.5     # (B, rel)
+        probe_offset = np.random.uniform(0, self.seam_width, size=(batch_size, n_rel))
+        probe_seam   = np.where(near_zero, probe_offset, T - probe_offset)
+        # For non-seam dims: uniform.
+        probe_uniform = np.random.uniform(0, T, size=(batch_size, n_rel))
+        probe_rel     = np.where(at_seam, probe_seam, probe_uniform)  # (B, rel)
+
+        # Planted stimulus: opposite seam side for seam dims, uniform for the rest.
+        plant_offset   = np.random.uniform(0, self.seam_width, size=(batch_size, n_rel))
+        planted_seam   = np.where(near_zero, T - plant_offset, plant_offset)
+        planted_uniform = np.random.uniform(0, T, size=(batch_size, n_rel))
+        planted_rel    = np.where(at_seam, planted_seam, planted_uniform)  # (B, rel)
 
         # Remaining stimuli: uniform across the whole period
         rest_rel = np.random.uniform(0, T,
                                      size=(batch_size,
                                            self.obj_per_trial - 1,
-                                           self.relevant_features))
+                                           n_rel))
 
         stim_rel = np.concatenate(
             [planted_rel[:, np.newaxis, :], rest_rel], axis=1)  # (B, obj, rel)
@@ -523,15 +539,47 @@ class TorusDataset(LatentFeatureDataset):
 
     def compute_closest_stimulus(self, latent_features_probe, latent_features_stim):
         # Use all latent dimensions (consistent with LatentFeatureDataset),
-        # wrapping every dimension toroidally.
+        # wrapping every dimension toroidally and scaling by dim_radii.
         diff = latent_features_probe[:, np.newaxis, :] - latent_features_stim
         diff = (diff + self.torus_period / 2) % self.torus_period - self.torus_period / 2
+        # Scale each relevant dimension by its radius; extra features use radius 1.
+        n_rel = self.relevant_features
+        scale = np.ones(diff.shape[-1])
+        scale[:n_rel] = self.dim_radii
+        diff = diff * scale
         prob_to_stim_dist = np.linalg.norm(diff, axis=-1)
         batch_size = latent_features_probe.shape[0]
         closest_stim_to_probe = np.argmin(prob_to_stim_dist, axis=-1)
         closest_stim_to_probe_one_hot = np.zeros((batch_size, self.obj_per_trial))
         closest_stim_to_probe_one_hot[np.arange(batch_size), closest_stim_to_probe] = 1
         return closest_stim_to_probe_one_hot
+
+    def latent_to_3d(self, latent_points):
+        """
+        Map 2-D torus latent coordinates to 3-D Euclidean space.
+
+        Requires exactly 2 relevant features (φ, θ) and 2 dim_radii (R, r):
+          x = (R + r·cos θ)·cos φ
+          y = (R + r·cos θ)·sin φ
+          z =  r·sin θ
+
+        Parameters
+        ----------
+        latent_points : ndarray, shape (N, 2)  — columns are (φ, θ) in [0, 2π).
+
+        Returns
+        -------
+        xyz : ndarray, shape (N, 3)
+        """
+        if self.relevant_features != 2:
+            raise ValueError("latent_to_3d requires exactly 2 relevant features.")
+        phi = latent_points[:, 0]
+        theta = latent_points[:, 1]
+        R, r = self.dim_radii[0], self.dim_radii[1]
+        x = (R + r * np.cos(theta)) * np.cos(phi)
+        y = (R + r * np.cos(theta)) * np.sin(phi)
+        z = r * np.sin(theta)
+        return np.stack([x, y, z], axis=-1)
 
     def sample_uniform_latent(self, points_per_dim=100):
         axes = [
