@@ -202,8 +202,7 @@ class StimulusMatchingAgent(object):
         return agent
 
 def safe_exp(x):
-    # Clip x to avoid overflow (approx 88 for float32)
-    return jnp.exp(jnp.clip(x, a_max=80.0))
+    return jnp.exp(jnp.minimum(x, 80.0))
 
 class SimSpaceAgent(StimulusMatchingAgent):
     """
