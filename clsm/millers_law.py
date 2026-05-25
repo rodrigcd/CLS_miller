@@ -2,6 +2,7 @@ import jax.numpy as jnp
 from jax import jit, vmap, value_and_grad
 from functools import partial
 import numpy as np
+import pickle as pkl
 import copy
 
 
@@ -141,6 +142,64 @@ class StimulusMatchingAgent(object):
 
     def get_copy(self):
         return copy.deepcopy(self)
+
+    @staticmethod
+    def _to_numpy(x):
+        """Convert JAX arrays to numpy; leave everything else unchanged."""
+        if hasattr(x, 'shape') and not isinstance(x, np.ndarray):
+            return np.array(x)
+        return x
+
+    @staticmethod
+    def _sanitize_options(options):
+        """Return a deep copy of options with all JAX arrays converted to numpy."""
+        opts = copy.deepcopy(options)
+        for k, v in vars(opts).items():
+            if hasattr(v, 'shape') and not isinstance(v, np.ndarray):
+                setattr(opts, k, np.array(v))
+        return opts
+
+    def save(self, path):
+        t = self._to_numpy
+        state = {
+            'class': self.__class__.__name__,
+            'default_options': self._sanitize_options(self.default_options),
+            'W': np.array(self.W),
+            'b': np.array(self.b),
+            'beta': t(self.beta),
+        }
+        if hasattr(self, 'beta_s_range'):
+            state['beta_s_range'] = np.array(self.beta_s_range)
+        if hasattr(self, 'adam_t'):
+            state['use_adam_update'] = self.use_adam_update
+            state['activity_reg'] = self.activity_reg
+            state['adam_m_W'] = np.array(self.adam_m_W)
+            state['adam_m_b'] = np.array(self.adam_m_b)
+            state['adam_v_W'] = np.array(self.adam_v_W)
+            state['adam_v_b'] = np.array(self.adam_v_b)
+            state['adam_t'] = int(self.adam_t)
+        with open(path, 'wb') as f:
+            pkl.dump(state, f, protocol=pkl.HIGHEST_PROTOCOL)
+
+    @classmethod
+    def load(cls, path):
+        with open(path, 'rb') as f:
+            state = pkl.load(f)
+        agent = cls(state['default_options'])
+        agent.W = np.array(state['W'])
+        agent.b = np.array(state['b'])
+        agent.beta = state['beta']
+        if 'beta_s_range' in state:
+            agent.beta_s_range = np.array(state['beta_s_range'])
+        if 'adam_t' in state:
+            agent.use_adam_update = state['use_adam_update']
+            agent.activity_reg = state['activity_reg']
+            agent.adam_m_W = np.array(state['adam_m_W'])
+            agent.adam_m_b = np.array(state['adam_m_b'])
+            agent.adam_v_W = np.array(state['adam_v_W'])
+            agent.adam_v_b = np.array(state['adam_v_b'])
+            agent.adam_t = int(state['adam_t'])
+        return agent
 
 def safe_exp(x):
     # Clip x to avoid overflow (approx 88 for float32)

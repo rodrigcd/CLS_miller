@@ -5,3 +5,4 @@ clsm.egg-info
 *.pkl
 *.pdf
 *.png
+scripts/recovering_sim_space/all_results/
