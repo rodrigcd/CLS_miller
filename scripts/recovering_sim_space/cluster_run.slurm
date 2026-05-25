@@ -1,8 +1,8 @@
 #!/bin/bash
 #
-#SBATCH --job-name=CLSM_sweep
-#SBATCH --output=hb_sweep_out.log
-#SBATCH --error=hb_sweep_error.log
+#SBATCH --job-name=feature_tunning
+#SBATCH --output=feature_tunning.log
+#SBATCH --error=feature_tunning_error.log
 #SBATCH -p cpu
 #SBATCH -N 1
 #SBATCH --mem=3G
