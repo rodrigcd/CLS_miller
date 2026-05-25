@@ -111,20 +111,20 @@ def main(argv):
 
     print(run_config, len(configuration_list))
 
-    # if run_config["experiment"] == "recovering_ring":
-    #     run_save_path = main_save_path + run_config["experiment"] + "/"
-    #     recovering_ring(save_run_path=run_save_path, **run_config)
-    # elif run_config["experiment"] == "recovering_helix":
-    #     run_save_path = main_save_path + run_config["experiment"] + "/"
-    #     recovering_helix(save_run_path=run_save_path, **run_config)
-    # elif run_config["experiment"] == "recovering_torus":
-    #     run_save_path = main_save_path + run_config["experiment"] + "/"
-    #     recovering_torus(save_run_path=run_save_path, **run_config)
-    # elif run_config["experiment"] == "recovering_uniform_nd":
-    #     run_save_path = main_save_path + run_config["experiment"] + "/"
-    #     recovering_uniform_nd(save_run_path=run_save_path, **run_config)
-    # else:
-    #     print("Unknown experiment")
+    if run_config["experiment"] == "recovering_ring":
+        run_save_path = main_save_path + run_config["experiment"] + "/"
+        recovering_ring(save_run_path=run_save_path, **run_config)
+    elif run_config["experiment"] == "recovering_helix":
+        run_save_path = main_save_path + run_config["experiment"] + "/"
+        recovering_helix(save_run_path=run_save_path, **run_config)
+    elif run_config["experiment"] == "recovering_torus":
+        run_save_path = main_save_path + run_config["experiment"] + "/"
+        recovering_torus(save_run_path=run_save_path, **run_config)
+    elif run_config["experiment"] == "recovering_uniform_nd":
+        run_save_path = main_save_path + run_config["experiment"] + "/"
+        recovering_uniform_nd(save_run_path=run_save_path, **run_config)
+    else:
+        print("Unknown experiment")
 
 
 def get_dict_config_per_id(simulation_sweep):
