@@ -764,6 +764,44 @@ class Composed1D(object):
         return probe_samples, stim_samples, one_hot
 
 
+class UniformNDDataset(TorusDataset):
+    """
+    Uniform sampling in N latent dimensions without periodicity.
+
+    Sampling is identical to TorusDataset (uniform in [0, torus_period)^n),
+    but the closest-stimulus label uses plain Euclidean distance instead of
+    the toroidal (wrap-around) distance.
+    """
+
+    def generate_outlier_samples(self, n_samples):
+        if n_samples == 0:
+            return np.empty((0, self.relevant_features)), np.empty((0, self.n_latent_dim))
+        chosen_centroids = self.outlier_centroids[
+            np.random.choice(self.n_high_freq_objects, size=n_samples)
+        ]
+        noise1 = np.random.normal(0.0, self.high_freq_objects_spread,
+                                  size=(n_samples, self.relevant_features))
+        noise2 = np.random.normal(0.0, self.high_freq_objects_spread,
+                                  size=(n_samples, self.relevant_features))
+        outlier_samples = np.clip(chosen_centroids + noise1, 0.0, self.torus_period)
+        chosen_centroids = np.clip(chosen_centroids + noise2, 0.0, self.torus_period)
+        if self.extra_features > 0:
+            extra_feats = self.map_to_extra_features(outlier_samples)
+            outlier_samples = np.hstack((outlier_samples, extra_feats))
+            centroids_extra_feats = self.map_to_extra_features(chosen_centroids)
+            chosen_centroids = np.hstack((chosen_centroids, centroids_extra_feats))
+        return chosen_centroids, outlier_samples
+
+    def compute_closest_stimulus(self, latent_features_probe, latent_features_stim):
+        diff = latent_features_probe[:, np.newaxis, :] - latent_features_stim
+        prob_to_stim_dist = np.linalg.norm(diff, axis=-1)
+        batch_size = latent_features_probe.shape[0]
+        closest_stim_to_probe = np.argmin(prob_to_stim_dist, axis=-1)
+        closest_stim_to_probe_one_hot = np.zeros((batch_size, self.obj_per_trial))
+        closest_stim_to_probe_one_hot[np.arange(batch_size), closest_stim_to_probe] = 1
+        return closest_stim_to_probe_one_hot
+
+
 class RangeFeatureDataset(LatentFeatureDataset):
 
     def __init__(self, options):

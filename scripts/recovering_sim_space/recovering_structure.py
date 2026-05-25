@@ -9,6 +9,7 @@ sys.path.append('../..')
 
 import clsm.millers_law as millers_law
 from clsm.data_generation import TorusDataset, SoundsDataGenerator
+from feature_tunned_dimensions import recovering_uniform_nd
 from clsm.utils import load_plot_config, check_dir
 from clsm.default_options import *
 import argparse
@@ -74,9 +75,20 @@ def main(argv):
                           "save_all_data": [False, ],
                           }
 
-    simulation_sweep = {"recovering_ring": ring_sweep_params,
-                        "recovering_helix": helix_sweep_params,
-                        "recovering_torus": torus_sweep_params}
+    """ Uniform ND sweep params """
+    uniform_nd_sweep_params = {"seed": [1, 2, 3, 4, 5, 6, 7],
+                               "n_updates": [500000,],
+                               "learning_rate": [1e-4],
+                               "weight_reg": [0.0, 1e-2, 1e-4],
+                               "activity_reg": [1e-2, 0.0, ],
+                               "n_latent_dim": [2,],
+                               "save_all_data": [False],
+                               }
+
+    simulation_sweep = {#"recovering_ring": ring_sweep_params,
+                        #"recovering_helix": helix_sweep_params,
+                        #"recovering_torus": torus_sweep_params,
+                        "recovering_uniform_nd": uniform_nd_sweep_params}
 
     configuration_list = get_dict_config_per_id(simulation_sweep)
 
@@ -99,17 +111,20 @@ def main(argv):
 
     print(run_config, len(configuration_list))
 
-    if run_config["experiment"] == "recovering_ring":
-        run_save_path = main_save_path + run_config["experiment"] + "/"
-        recovering_ring(save_run_path=run_save_path, **run_config)
-    elif run_config["experiment"] == "recovering_helix":
-        run_save_path = main_save_path + run_config["experiment"] + "/"
-        recovering_helix(save_run_path=run_save_path, **run_config)
-    elif run_config["experiment"] == "recovering_torus":
-        run_save_path = main_save_path + run_config["experiment"] + "/"
-        recovering_torus(save_run_path=run_save_path, **run_config)
-    else:
-        print("Unknown experiment")
+    # if run_config["experiment"] == "recovering_ring":
+    #     run_save_path = main_save_path + run_config["experiment"] + "/"
+    #     recovering_ring(save_run_path=run_save_path, **run_config)
+    # elif run_config["experiment"] == "recovering_helix":
+    #     run_save_path = main_save_path + run_config["experiment"] + "/"
+    #     recovering_helix(save_run_path=run_save_path, **run_config)
+    # elif run_config["experiment"] == "recovering_torus":
+    #     run_save_path = main_save_path + run_config["experiment"] + "/"
+    #     recovering_torus(save_run_path=run_save_path, **run_config)
+    # elif run_config["experiment"] == "recovering_uniform_nd":
+    #     run_save_path = main_save_path + run_config["experiment"] + "/"
+    #     recovering_uniform_nd(save_run_path=run_save_path, **run_config)
+    # else:
+    #     print("Unknown experiment")
 
 
 def get_dict_config_per_id(simulation_sweep):
