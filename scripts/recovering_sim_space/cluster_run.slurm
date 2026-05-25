@@ -13,4 +13,4 @@
 source $(conda info --base)/etc/profile.d/conda.sh
 conda activate jax
 
-python recovering_structure.py --slurm-id $SLURM_ARRAY_TASK_ID
+python recovering_structure.py --slurm-id $SLURM_ARRAY_TASK_ID --save-run-path all_results/cluster_runs/
