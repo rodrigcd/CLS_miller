@@ -77,7 +77,7 @@ def main(argv):
 
     """ Uniform ND sweep params """
     uniform_nd_sweep_params = {"seed": [1, 2, 3, 4, 5, 6, 7],
-                               "n_updates": [500000,],
+                               "n_updates": [100000,],
                                "learning_rate": [1e-4],
                                "weight_reg": [0.0, 1e-2, 1e-4],
                                "activity_reg": [1e-2, 0.0, ],
@@ -137,6 +137,7 @@ def get_dict_config_per_id(simulation_sweep):
             config["experiment"] = experiment_name
             configuration_list.append(config)
     return configuration_list
+
 
 def recovering_torus(save_run_path, seed=2, save_every_n_steps=20, n_updates=500000, learning_rate=1e-4,
                      weight_reg=0.0, activity_reg=1e-6, initial_beta=15.0,
