@@ -446,3 +446,134 @@ def adam_update(param, grad, m, v, t, lr, weight_reg):
     p_new   = param - lr * m_hat / (jnp.sqrt(v_hat) + eps) - weight_reg * param
     return p_new, m_new, v_new
 
+
+# ======================================================================
+# Periodic (minimum-image) distance — JAX functions
+# ======================================================================
+
+@jit
+def periodic_distance(si, sj, periods):
+    """Minimum-image distance on a hyper-torus. period=0 → flat Euclidean for that dim."""
+    diff    = jnp.abs(si - sj)
+    wrapped = jnp.where(periods > 0, jnp.minimum(diff, periods - diff), diff)
+    return jnp.sqrt(jnp.sum(wrapped ** 2) + 1e-12)
+
+@jit
+def batch_stim_distances_periodic(s, all_sj, periods):
+    return vmap(periodic_distance, in_axes=(None, 0, None))(s, all_sj, periods)
+
+@jit
+def gen_prob_scalar_periodic(probe_s, all_sj, closest_to_probe, beta, noise, periods):
+    all_distances = batch_stim_distances_periodic(probe_s, all_sj, periods)
+    argmin_dist   = jnp.argmax(closest_to_probe)
+    min_dist      = all_distances[argmin_dist]
+    numerator     = safe_exp(-min_dist * beta) + noise
+    denominator   = noise * len(all_distances) + jnp.sum(safe_exp(-all_distances * beta))
+    return numerator / denominator
+
+@jit
+def batch_gen_prob_scalar_periodic(probe_s_array, all_sj_array, closest_to_probe,
+                                   beta, noise, periods):
+    return vmap(gen_prob_scalar_periodic, in_axes=(0, 0, 0, None, None, None))(
+        probe_s_array, all_sj_array, closest_to_probe, beta, noise, periods)
+
+@jit
+def batch_obs_stim_gen_prob_scalar_periodic(probe_o_array, all_oj_array, closest_to_probe,
+                                            W, b, beta, noise, periods):
+    probe_s_array = batch_softplus_encoder(probe_o_array, W, b)
+    all_sj_array  = batch_stim_softplus_encoder(all_oj_array, W, b)
+    return batch_gen_prob_scalar_periodic(probe_s_array, all_sj_array, closest_to_probe,
+                                         beta, noise, periods)
+
+@jit
+def negative_log_likelihood_scalar_periodic(probe_o_array, all_oj_array, closest_to_probe,
+                                            W, b, beta, noise, periods):
+    batch_gp = batch_obs_stim_gen_prob_scalar_periodic(
+        probe_o_array, all_oj_array, closest_to_probe, W, b, beta, noise, periods)
+    return -jnp.mean(jnp.log(batch_gp + 1e-10))
+
+@jit
+def W_b_gradients_periodic(probe_o_array, all_oj_array, closest_to_probe,
+                           W, b, beta, noise, activity_reg, periods):
+    def loss(W, b):
+        probe_s  = batch_softplus_encoder(probe_o_array, W, b)
+        all_sj   = batch_stim_softplus_encoder(all_oj_array, W, b)
+        batch_gp = batch_gen_prob_scalar_periodic(probe_s, all_sj, closest_to_probe,
+                                                  beta, noise, periods)
+        nll = -jnp.mean(jnp.log(batch_gp + 1e-10))
+        return nll + activity_reg * (jnp.mean(probe_s ** 2) + jnp.mean(all_sj ** 2)), \
+               (nll, probe_s, all_sj)
+
+    (total_loss, (nll, probe_s, all_sj)), (W_grad, b_grad) = value_and_grad(
+        loss, argnums=(0, 1), has_aux=True)(W, b)
+    return total_loss, W_grad, b_grad, nll, probe_s, all_sj
+
+
+# ======================================================================
+# PeriodicSimSpaceAgent
+# ======================================================================
+
+class PeriodicSimSpaceAgent(SimSpaceAgent):
+    """
+    SimSpaceAgent with a periodic (minimum-image) distance metric.
+
+    Distances between encoded stimuli are computed on a hyper-torus: each
+    similarity-space dimension has its own period so the agent folds that
+    dimension correctly.  Gradient flow through the periodic distance is
+    exact — no approximations.
+
+    Additional option
+    -----------------
+    sim_space_periods : array-like, shape (similarity_space_dim,)
+        Period for each encoder output dimension.
+        Set a dimension's period to 0 to keep it flat (Euclidean).
+
+    Example
+    -------
+    options.sim_space_periods = [2 * np.pi, 2 * np.pi]  # 2-D torus
+    options.sim_space_periods = [2 * np.pi, 0]           # dim 0 periodic, dim 1 flat
+    """
+
+    def __init__(self, options):
+        super().__init__(options)
+        periods = getattr(options, 'sim_space_periods', None)
+        if periods is None:
+            raise ValueError(
+                "options.sim_space_periods must be set — "
+                "provide a period per similarity-space dimension (0 = flat/Euclidean)")
+        self.periods = jnp.array(periods, dtype=float)
+        assert self.periods.shape == (self.similarity_space_dim,), \
+            f"sim_space_periods must have shape ({self.similarity_space_dim},)"
+
+    def batch_gen_prob(self, probe_o_array, all_oj_array, closest_to_probe_array):
+        return batch_obs_stim_gen_prob_scalar_periodic(
+            probe_o_array, all_oj_array, closest_to_probe_array,
+            self.W, self.b, self.beta, self.decision_noise, self.periods)
+
+    def update(self, probe_o_array, all_oj_array, closest_to_probe_array):
+        total_loss, W_grad, b_grad, nll, probe_s, all_sj = W_b_gradients_periodic(
+            probe_o_array, all_oj_array, closest_to_probe_array,
+            self.W, self.b, self.beta, self.decision_noise, self.activity_reg, self.periods)
+        if self.use_adam_update:
+            self.adam_t += 1
+            self.W, self.adam_m_W, self.adam_v_W = adam_update(
+                self.W, W_grad, self.adam_m_W, self.adam_v_W,
+                self.adam_t, self.W_b_learning_rate, self.weight_reg)
+            self.b, self.adam_m_b, self.adam_v_b = adam_update(
+                self.b, b_grad, self.adam_m_b, self.adam_v_b,
+                self.adam_t, self.W_b_learning_rate, self.weight_reg)
+        else:
+            self.W = self.W - self.W_b_learning_rate * W_grad - self.weight_reg * self.W
+            self.b = self.b - self.W_b_learning_rate * b_grad - self.weight_reg * self.b
+        return total_loss, nll, W_grad, b_grad, probe_s, all_sj
+
+    def negative_log_likelihood(self, probe_o_array, all_oj_array, closest_to_probe_array):
+        return negative_log_likelihood_scalar_periodic(
+            probe_o_array, all_oj_array, closest_to_probe_array,
+            self.W, self.b, self.beta, self.decision_noise, self.periods)
+
+    def compute_gradients(self, probe_o_array, all_oj_array, closest_to_probe_array):
+        return W_b_gradients_periodic(
+            probe_o_array, all_oj_array, closest_to_probe_array,
+            self.W, self.b, self.beta, self.decision_noise, self.activity_reg, self.periods)
+

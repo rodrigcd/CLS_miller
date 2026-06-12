@@ -3,12 +3,13 @@ import os
 def load_plot_config(use_latex=False):
     import matplotlib
     import matplotlib.pyplot as plt
+    plt.style.use("default")
     if use_latex:
         matplotlib.rc('text', usetex=True)
     # Configure figure
     #     matplotlib.rc('font', **{'family': 'Helvetica'})
     # matplotlib.rcParams['figure.dpi'] = 1000
-    plt.style.use("default")
+
     TICK_SIZE = 2
 
     SMALL_SIZE = 8

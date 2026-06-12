@@ -45,6 +45,11 @@ class LatentFeatureDataset(object):
         self.batch_size = options.batch_size
         self.obj_per_trial = options.objects_per_trial
 
+        # Buffer parameters
+        self.use_buffer = getattr(options, 'use_buffer', False)
+        self.buffer_size = getattr(options, 'buffer_size', 100)
+        self.buffer_replace = getattr(options, 'buffer_replace', True)
+
         self._init_routine()
 
     def reset_parameters(self):
@@ -70,6 +75,8 @@ class LatentFeatureDataset(object):
     def _init_routine(self):
         self.initialize_data_structure()
         self.set_outlier_centroids()
+        if self.use_buffer:
+            self._fill_buffer()
 
     def initialize_data_structure(self):
         self.rel_feat_cov = create_covariance_matrix(self.relevant_features,
@@ -195,6 +202,22 @@ class LatentFeatureDataset(object):
             chosen_centroids = np.hstack((chosen_centroids, centroids_extra_feats))
         return chosen_centroids, outlier_samples
 
+    def _fill_buffer(self):
+        self._buffer = self.generate_latent_samples(batch_size=self.buffer_size)
+
+    def _sample_latent_batch_from_buffer(self, batch_size):
+        n_per_trial = self.obj_per_trial + 1
+        if self.buffer_replace:
+            indices = np.random.randint(0, self.buffer_size, size=(batch_size, n_per_trial))
+        else:
+            indices = np.stack([
+                np.random.choice(self.buffer_size, size=n_per_trial, replace=False)
+                for _ in range(batch_size)
+            ])
+        latent_features_probe = self._buffer[indices[:, 0]]
+        latent_features_stim = self._buffer[indices[:, 1:]]
+        return latent_features_probe, latent_features_stim
+
     def sample_latent_batch(self, batch_size=None):
         """
         Generate a batch of latent features.
@@ -209,6 +232,8 @@ class LatentFeatureDataset(object):
         """
         if batch_size is None:
             batch_size = self.batch_size
+        if self.use_buffer:
+            return self._sample_latent_batch_from_buffer(batch_size)
         # Generate outlier samples to be injected in normal batches
         do_outlier_trial = np.random.rand(batch_size) < self.proportion_of_outlier_trials
         outlier_probes, outlier_stim = self.generate_outlier_samples(np.sum(do_outlier_trial))
@@ -357,6 +382,8 @@ class TorusDataset(LatentFeatureDataset):
         # Per-dimension radii for scaled distance; set before super().__init__()
         # so that relevant_features is available when dim_radii is finalised.
         self._raw_dim_radii  = getattr(options, 'dim_radii', None)
+        # Must be set before super().__init__() so _fill_buffer can read it.
+        self.buffer_grid     = getattr(options, 'buffer_grid', False)
         super().__init__(options)
         # Finalise dim_radii now that relevant_features is known.
         if self._raw_dim_radii is None:
@@ -392,6 +419,23 @@ class TorusDataset(LatentFeatureDataset):
             extra_feats = self.map_to_extra_features(latent_samples)
             latent_samples = np.hstack((latent_samples, extra_feats))
         return latent_samples
+
+    def _fill_buffer(self):
+        if not self.buffer_grid:
+            super()._fill_buffer()
+            return
+        # Build an equally-spaced grid in [0, torus_period)^relevant_features.
+        # n_per_dim is chosen so that n_per_dim^relevant_features ≈ buffer_size.
+        n_per_dim = round(self.buffer_size ** (1.0 / self.relevant_features))
+        axis = np.linspace(0.0, self.torus_period, n_per_dim, endpoint=False)
+        grid_points = np.stack(
+            np.meshgrid(*[axis] * self.relevant_features, indexing='ij'), axis=-1
+        ).reshape(-1, self.relevant_features)
+        self.buffer_size = len(grid_points)   # update to actual count
+        if self.extra_features > 0:
+            extra_feats = self.map_to_extra_features(grid_points)
+            grid_points = np.hstack([grid_points, extra_feats])
+        self._buffer = grid_points
 
     def generate_outlier_samples(self, n_samples):
         if n_samples == 0:
@@ -513,6 +557,9 @@ class TorusDataset(LatentFeatureDataset):
         if batch_size is None:
             batch_size = self.batch_size
 
+        if self.use_buffer:
+            return self._sample_latent_batch_from_buffer(batch_size)
+
         if not self.oversample_seam:
             return super().sample_latent_batch(batch_size)
 
@@ -615,6 +662,15 @@ class PeriodicDataset1D(object):
         self.obj_per_trial = options.n_objects_per_trial
         self.batch_size = options.batch_size
 
+        self.use_buffer = getattr(options, 'use_buffer', False)
+        self.buffer_size = getattr(options, 'buffer_size', 100)
+        self.buffer_replace = getattr(options, 'buffer_replace', True)
+        if self.use_buffer:
+            self._fill_buffer()
+
+    def _fill_buffer(self):
+        self._buffer = np.random.uniform(0.0, self.period, size=(self.buffer_size,))
+
     def reset_parameters(self):
         self.__init__(self.default_options)
 
@@ -656,6 +712,19 @@ class PeriodicDataset1D(object):
         """
         if batch_size is None:
             batch_size = self.batch_size
+        if self.use_buffer:
+            n_per_trial = self.obj_per_trial + 1
+            if self.buffer_replace:
+                indices = np.random.randint(0, self.buffer_size, size=(batch_size, n_per_trial))
+            else:
+                indices = np.stack([
+                    np.random.choice(self.buffer_size, size=n_per_trial, replace=False)
+                    for _ in range(batch_size)
+                ])
+            probe_samples = self._buffer[indices[:, 0]]
+            stim_samples = self._buffer[indices[:, 1:]]
+            one_hot = self.compute_closest_stimulus(probe_samples, stim_samples)
+            return probe_samples, stim_samples, one_hot
         probe_samples = np.random.uniform(0.0, self.period, size=(batch_size,))
         stim_samples = np.random.uniform(0.0, self.period, size=(batch_size, self.obj_per_trial))
         one_hot = self.compute_closest_stimulus(probe_samples, stim_samples)
