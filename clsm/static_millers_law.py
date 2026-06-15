@@ -464,3 +464,128 @@ class FixedSimSpaceMinkowskiAgent:
     def negative_log_likelihood(self, d1_array, d2_array, closest_to_probe_array):
         gp = self.batch_gen_prob(d1_array, d2_array, closest_to_probe_array)
         return float(-jnp.mean(jnp.log(gp + 1e-10)))
+
+
+# ======================================================================
+# FixedLikelihoodMinkowskiAgent helpers
+#
+# Each dimension d contributes a likelihood:
+#   L_d(x1, x2) = -log(exp(-beta_d * |x1_d - x2_d|) + delta_d)
+#
+# Per-dimension raw differences are optionally wrapped periodically:
+#   if period_d[d] > 0:  dist_d = min(|diff_d|, period_d[d] - |diff_d|)
+#   else:                dist_d = |diff_d|
+#
+# Joint Minkowski distance:
+#   D(x1, x2) = ( sum_d (lambda_d * L_d)^r )^(1/r)
+#
+# Generalisation probability (no decision noise):
+#   P = exp(-D(x_i, x_p)) / sum_j exp(-D(x_j, x_p))
+# ======================================================================
+
+@jit
+def gen_prob_likelihood_minkowski(probe_s, all_sj, closest_to_probe, r, beta_d, delta_d, lambda_d, period_d, noise):
+    """
+    probe_s         : (n_dims,)
+    all_sj          : (n_objects, n_dims)
+    closest_to_probe: (n_objects,)         one-hot label
+    beta_d          : (n_dims,)
+    delta_d         : (n_dims,)
+    lambda_d        : (n_dims,)
+    period_d        : (n_dims,)  0 = non-periodic dimension
+    noise           : scalar     additive decision noise in joint space
+    """
+    abs_diffs = jnp.abs(probe_s - all_sj)                                            # (n_objects, n_dims)
+    wrapped   = jnp.where(period_d > 0,
+                          jnp.minimum(abs_diffs, period_d - abs_diffs),
+                          abs_diffs)                                                   # (n_objects, n_dims)
+    L = -jnp.log(safe_exp(-beta_d * wrapped) + delta_d)                              # (n_objects, n_dims)
+    all_distances = jnp.sum((lambda_d * L) ** r, axis=-1) ** (1.0 / r)              # (n_objects,)
+    argmin_dist   = jnp.argmax(closest_to_probe)
+    min_dist      = all_distances[argmin_dist]
+    numerator     = safe_exp(-min_dist) + noise
+    denominator   = jnp.sum(safe_exp(-all_distances)) + noise * len(all_distances)
+    return numerator / denominator
+
+@jit
+def batch_gen_prob_likelihood_minkowski(probe_s_array, all_sj_array, closest_to_probe_array, r, beta_d, delta_d, lambda_d, period_d, noise):
+    """
+    probe_s_array          : (batch, n_dims)
+    all_sj_array           : (batch, n_objects, n_dims)
+    closest_to_probe_array : (batch, n_objects)
+    """
+    return vmap(gen_prob_likelihood_minkowski, in_axes=(0, 0, 0, None, None, None, None, None, None))(
+        probe_s_array, all_sj_array, closest_to_probe_array, r, beta_d, delta_d, lambda_d, period_d, noise)
+
+
+class FixedLikelihoodMinkowskiAgent:
+    """
+    Per-dimension likelihood agent with Minkowski combination.
+
+    For each dimension d, a likelihood is computed from the coordinate difference:
+        L_d(x1, x2) = -log(exp(-beta_d * dist_d(x1, x2)) + delta_d)
+
+    where dist_d is the absolute difference, wrapped periodically if period_d[d] > 0:
+        dist_d = min(|x1_d - x2_d|, period_d[d] - |x1_d - x2_d|)
+
+    The joint distance is the weighted Minkowski norm of the per-dim likelihoods:
+        D(x1, x2) = ( sum_d (lambda_d * L_d(x1, x2))^r )^(1/r)
+
+    Generalisation probability (no additive noise floor):
+        P(j* | probe) = exp(-D(x_{j*}, probe)) / sum_j exp(-D(x_j, probe))
+
+    Required options fields
+    -----------------------
+    beta_d         : array-like (n_dims,)  per-dimension decay rates
+    delta_d        : array-like (n_dims,)  per-dimension noise floors inside log
+    lambda_d       : array-like (n_dims,)  per-dimension scaling weights
+    period_d       : array-like (n_dims,)  wrap period per dim (0 = non-periodic)
+    r              : float                 Minkowski exponent (default 2.0)
+    decision_noise : float                 additive noise in joint space (default 0.0)
+    seed           : int
+    """
+
+    def __init__(self, options):
+        self.default_options  = options
+        self.beta_d           = jnp.array(options.beta_d,   dtype=float)
+        self.delta_d          = jnp.array(options.delta_d,  dtype=float)
+        self.lambda_d         = jnp.array(options.lambda_d, dtype=float)
+        self.period_d         = jnp.array(options.period_d, dtype=float)
+        self.r                = float(getattr(options, 'r', 2.0))
+        self.decision_noise   = float(getattr(options, 'decision_noise', 0.0))
+        self.print_attribute_shapes()
+
+    def reset_parameters(self):
+        self.__init__(self.default_options)
+
+    def replace_attribute(self, attr_name, new_value):
+        setattr(self, attr_name, new_value)
+
+    def print_attribute_shapes(self):
+        for name, value in vars(self).items():
+            if hasattr(value, 'shape'):
+                print(f"{name}: {value.shape}")
+            elif isinstance(value, (int, float, complex, bool)):
+                print(f"{name}: scalar ({type(value).__name__}) = {value}")
+            else:
+                print(f"{name}: {type(value).__name__}")
+
+    def batch_gen_prob(self, probe_s_array, all_sj_array, closest_to_probe_array):
+        """
+        Parameters
+        ----------
+        probe_s_array          : (batch, n_dims)
+        all_sj_array           : (batch, n_objects, n_dims)
+        closest_to_probe_array : (batch, n_objects)  one-hot labels
+
+        Returns
+        -------
+        gen_prob : (batch,)
+        """
+        return batch_gen_prob_likelihood_minkowski(
+            probe_s_array, all_sj_array, closest_to_probe_array,
+            self.r, self.beta_d, self.delta_d, self.lambda_d, self.period_d, self.decision_noise)
+
+    def negative_log_likelihood(self, probe_s_array, all_sj_array, closest_to_probe_array):
+        gp = self.batch_gen_prob(probe_s_array, all_sj_array, closest_to_probe_array)
+        return float(-jnp.mean(jnp.log(gp + 1e-10)))

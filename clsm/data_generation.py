@@ -382,6 +382,7 @@ class TorusDataset(LatentFeatureDataset):
         # Per-dimension radii for scaled distance; set before super().__init__()
         # so that relevant_features is available when dim_radii is finalised.
         self._raw_dim_radii  = getattr(options, 'dim_radii', None)
+        self.minkowski_r     = getattr(options, 'minkowski_r', 2)
         # Must be set before super().__init__() so _fill_buffer can read it.
         self.buffer_grid     = getattr(options, 'buffer_grid', False)
         super().__init__(options)
@@ -594,7 +595,8 @@ class TorusDataset(LatentFeatureDataset):
         scale = np.ones(diff.shape[-1])
         scale[:n_rel] = self.dim_radii
         diff = diff * scale
-        prob_to_stim_dist = np.linalg.norm(diff, axis=-1)
+        r = self.minkowski_r
+        prob_to_stim_dist = np.sum(np.abs(diff) ** r, axis=-1) ** (1.0 / r)
         batch_size = latent_features_probe.shape[0]
         closest_stim_to_probe = np.argmin(prob_to_stim_dist, axis=-1)
         closest_stim_to_probe_one_hot = np.zeros((batch_size, self.obj_per_trial))
