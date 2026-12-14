@@ -1,0 +1,1081 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\allowdisplaybreaks
+
+% ---------------------------------------------------------------- notation
+\newcommand{\bs}{\mathbf s}
+\newcommand{\bS}{\mathbf S}
+\newcommand{\hbs}{\hat{\mathbf s}}
+\newcommand{\hbS}{\hat{\mathbf S}}
+\newcommand{\hu}{\hat u}
+\newcommand{\hU}{\hat U}
+\newcommand{\cS}{\mathcal S}
+\newcommand{\cF}{\mathcal F}
+\newcommand{\cU}{\mathcal U}
+\newcommand{\cD}{\mathcal D_0}
+\newcommand{\E}{\mathbb E}
+\newcommand{\sig}{\varsigma}
+\newcommand{\dd}{\mathrm d}
+\newcommand{\sech}{\operatorname{sech}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+
+\title{Multi-item binding error\\[4pt]
+\large Two items through one rate-limited channel}
+\author{}
+\date{18 November 2026}
+
+\begin{document}
+\maketitle
+
+\noindent Two items are encoded jointly by one rate-limited channel and read out as an
+unordered set. Section~\ref{sec:encoder} derives the encoder by distortion minimization.
+Section~\ref{sec:coords} rewrites it in set--label coordinates $(\hu,\Pi)$.
+Section~\ref{sec:mi} decomposes the mutual information, Section~\ref{sec:B} derives the
+binding uncertainty $B$, and Section~\ref{sec:beta} compares the optimal $\beta$ for one
+and two items. Section~\ref{sec:constrained} solves the encoder under $B\le\epsilon$, and
+Section~\ref{sec:error} derives the binding-error probability and its relation to $B$.
+No assumption is made about the probability that the channel emits a pair with
+$\hat s_1=\hat s_2$. References of the form NMP-($n$) point to the earlier
+\emph{Normative Multi-Processing} derivation.
+
+\tableofcontents
+
+% =========================================================================
+\section{Setup, assumptions and definitions}\label{sec:setup}
+
+\paragraph{Items, reproductions, encoder.}
+Two items $\bs=(s_1,s_2)\in\cS^2$ are drawn from $p(\bs)$; the slot index $j\in\{1,2\}$
+is the item's identity. The channel output is an ordered pair
+$\hbs=(\hat s_1,\hat s_2)\in\cS^2$, produced by the encoder $v(\hbs\mid\bs)$, with
+output marginal
+\begin{equation}\label{eq:mu2}
+\mu_2(\hbs)=\int p(\bs)\,v(\hbs\mid\bs)\,\dd\bs .
+\end{equation}
+
+\paragraph{(A1) Separable distortion,} with the same per-item cost in both slots:
+\begin{equation}\label{eq:sepdist}
+\delta_2(\bs,\hbs)=d(s_1,\hat s_1)+d(s_2,\hat s_2).
+\end{equation}
+
+\paragraph{Swap.}
+$\tau$ exchanges the two coordinates. It is an involution and, as a coordinate
+permutation, has unit Jacobian:
+\begin{equation}\label{eq:swap}
+\tau\hbs=(\hat s_2,\hat s_1),\qquad \tau\tau\hbs=\hbs,\qquad \tau\bs=(s_2,s_1),\qquad
+|\det\tau|=1 .
+\end{equation}
+
+\paragraph{Further assumptions.}
+\begin{itemize}
+\item[(A2)] Exchangeable source, $p(\tau\bs)=p(\bs)$. Used only where flagged.
+\item[(S)] Simultaneity: the readout receives the unordered set
+  $\hU=\{\!\{\hat s_1,\hat s_2\}\!\}$, not the ordered pair $\hbS$.
+\item[(R)] The binding label is re-inferred from content, with $\bs$ as retrieval cue.
+\end{itemize}
+
+\paragraph{Definitions.}
+Expectations are under the full joint distribution; integrals become sums for discrete
+variables.
+\begin{gather}
+H(X)=-\E\big[\log p(X)\big],\qquad H(X\mid Y)=-\E\big[\log p(X\mid Y)\big],
+\label{eq:Hdef}\\[2pt]
+I(X;Y)=\E\!\left[\log\frac{p(X,Y)}{p(X)\,p(Y)}\right]
+=\E\!\left[\log\frac{p(Y\mid X)}{p(Y)}\right],\label{eq:Idef}\\[2pt]
+I(X;Y\mid Z)=\E\!\left[\log\frac{p(X,Y\mid Z)}{p(X\mid Z)\,p(Y\mid Z)}\right],
+\label{eq:Icdef}\\[2pt]
+H_b(x)=-x\log x-(1-x)\log(1-x),\qquad \sig(z)=\frac{1}{1+e^{-z}},\qquad
+1-\sig(z)=\sig(-z).\label{eq:Hbdef}
+\end{gather}
+
+% =========================================================================
+\section{The two-item encoder from distortion minimization}\label{sec:encoder}
+
+\subsection{Problem}
+Both items enter one channel use, so $v$ is a joint channel on $\cS^2$:
+\begin{equation}\label{eq:problem}
+\min_{v}\;D_2[v]\quad\text{s.t.}\quad I_2[v]\le R,\qquad
+\int v(\hbs\mid\bs)\,\dd\hbs=1\ \ \forall\bs,
+\end{equation}
+\begin{equation}\label{eq:D2}
+D_2[v]=\int p(\bs)\int v(\hbs\mid\bs)\,\delta_2(\bs,\hbs)\,\dd\hbs\,\dd\bs .
+\end{equation}
+Applying \eqref{eq:Idef} with $p(\bs,\hbs)=p(\bs)v(\hbs\mid\bs)$ and
+$p(\hbs)=\mu_2(\hbs)$,
+\begin{equation}\label{eq:I2}
+I_2[v]:=I(\bS;\hbS)=\int p(\bs)\int v(\hbs\mid\bs)
+\log\frac{v(\hbs\mid\bs)}{\mu_2(\hbs)}\,\dd\hbs\,\dd\bs .
+\end{equation}
+The Lagrangian is
+\begin{equation}\label{eq:L0}
+\mathcal L[v]=D_2+\theta\big(I_2-R\big)
++\int\lambda(\bs)\Big[\int v\,\dd\hbs-1\Big]\dd\bs,\qquad \theta\ge0 .
+\end{equation}
+
+\subsection{Functional derivatives}
+$D_2$ is linear in $v$:
+\begin{equation}\label{eq:dD2}
+\frac{\delta D_2}{\delta v(\hbs\mid\bs)}=p(\bs)\,\delta_2(\bs,\hbs).
+\end{equation}
+For the rate, split $I_2=A-C$:
+\begin{equation}\label{eq:AC}
+A=\iint p\,v\log v,\qquad C=\iint p\,v\log\mu_2 .
+\end{equation}
+The derivative of $A$ is pointwise:
+\begin{equation}\label{eq:dA}
+\frac{\delta A}{\delta v(\hbs\mid\bs)}=p(\bs)\big[\log v(\hbs\mid\bs)+1\big].
+\end{equation}
+$C$ depends on $v$ explicitly and through $\mu_2$. From \eqref{eq:mu2},
+\begin{equation}\label{eq:dmu2}
+\frac{\delta\mu_2(\hbs')}{\delta v(\hbs\mid\bs)}=p(\bs)\,\delta(\hbs'-\hbs).
+\end{equation}
+By the chain rule and \eqref{eq:dmu2},
+\begin{equation}\label{eq:dC}
+\frac{\delta C}{\delta v(\hbs\mid\bs)}
+=p(\bs)\log\mu_2(\hbs)
++\iint p(\bs')v(\hbs'\mid\bs')\,\frac{p(\bs)\,\delta(\hbs'-\hbs)}{\mu_2(\hbs')}
+\,\dd\hbs'\dd\bs'
+=p(\bs)\log\mu_2(\hbs)+p(\bs)\,\frac{\mu_2(\hbs)}{\mu_2(\hbs)} .
+\end{equation}
+Subtracting \eqref{eq:dC} from \eqref{eq:dA}, the $+1$ terms cancel:
+\begin{equation}\label{eq:dI2}
+\frac{\delta I_2}{\delta v(\hbs\mid\bs)}=p(\bs)\log\frac{v(\hbs\mid\bs)}{\mu_2(\hbs)} .
+\end{equation}
+The normalization term gives
+\begin{equation}\label{eq:dnorm}
+\frac{\delta}{\delta v(\hbs\mid\bs)}\int\lambda(\bs')\Big[\int v\,\dd\hbs'-1\Big]
+\dd\bs'=\lambda(\bs).
+\end{equation}
+
+\subsection{Stationarity and the Gibbs encoder}
+Setting $\delta\mathcal L/\delta v=0$ with \eqref{eq:dD2}, \eqref{eq:dI2},
+\eqref{eq:dnorm}:
+\begin{equation}\label{eq:stat0}
+p(\bs)\,\delta_2(\bs,\hbs)+\theta\,p(\bs)\log\frac{v(\hbs\mid\bs)}{\mu_2(\hbs)}
++\lambda(\bs)=0 .
+\end{equation}
+Dividing by $\theta p(\bs)$, with $\beta:=1/\theta$,
+\begin{equation}\label{eq:logv0}
+\log v(\hbs\mid\bs)=\log\mu_2(\hbs)-\beta\,\delta_2(\bs,\hbs)
+-\frac{\beta\lambda(\bs)}{p(\bs)} .
+\end{equation}
+The last term depends only on $\bs$, so normalization fixes it:
+\begin{equation}\label{eq:Z20}
+e^{-\beta\lambda(\bs)/p(\bs)}=\frac{1}{Z_2(\bs)},\qquad
+Z_2(\bs)=\int\mu_2(\hbs)\,e^{-\beta\delta_2(\bs,\hbs)}\,\dd\hbs .
+\end{equation}
+\begin{equation}\label{eq:gibbs}
+\boxed{\;v(\hbs\mid\bs)=\frac{\mu_2(\hbs)\,e^{-\beta\delta_2(\bs,\hbs)}}{Z_2(\bs)}\;}
+\end{equation}
+Together with \eqref{eq:mu2} this is the Blahut--Arimoto fixed point. Complementary
+slackness fixes $\beta$:
+\begin{equation}\label{eq:slack0}
+\theta\big(I_2-R\big)=0\quad\Longrightarrow\quad
+\beta\ \text{solves}\ I_2(\beta)=R\ \text{when the constraint is active}.
+\end{equation}
+
+\subsection{Separability}
+Define the per-item kernel and the shorthand $K_{ij}:=K(s_i,\hat s_j)$:
+\begin{equation}\label{eq:K}
+K(s,\hat s):=e^{-\beta d(s,\hat s)} .
+\end{equation}
+By \eqref{eq:sepdist} the exponential of the total distortion factorizes,
+\begin{equation}\label{eq:expfactor}
+e^{-\beta\delta_2(\bs,\hbs)}=K_{11}\,K_{22},
+\end{equation}
+so the encoder \eqref{eq:gibbs} is
+\begin{equation}\label{eq:encK}
+\boxed{\;v(\hbs\mid\bs)=\frac{\mu_2(\hat s_1,\hat s_2)\,K_{11}\,K_{22}}{Z_2(\bs)}\;}
+\end{equation}
+It factorizes only if the marginal does. If $\mu_2=\mu\otimes\mu$, with
+$Z(s)=\int\mu(\hat s)K(s,\hat s)\,\dd\hat s$,
+\begin{equation}\label{eq:factorized}
+Z_2(\bs)=Z(s_1)\,Z(s_2)\quad\Longrightarrow\quad
+v(\hbs\mid\bs)=\frac{\mu(\hat s_1)K_{11}}{Z(s_1)}\cdot\frac{\mu(\hat s_2)K_{22}}{Z(s_2)} .
+\end{equation}
+NMP-(754) is the special case of a uniform atomic $\mu$. The encoder preserves order in
+$\hbs$; simultaneity (S) enters only at readout.
+
+\subsection{Exchangeability of the optimum (A2)}
+By \eqref{eq:sepdist} the distortion is swap-symmetric:
+\begin{equation}\label{eq:distsym}
+\delta_2(\tau\bs,\tau\hbs)=d(s_2,\hat s_2)+d(s_1,\hat s_1)=\delta_2(\bs,\hbs).
+\end{equation}
+Define the swapped encoder $v_\tau(\hbs\mid\bs):=v(\tau\hbs\mid\tau\bs)$. Substituting
+$(\bs,\hbs)\to(\tau\bs,\tau\hbs)$ (unit Jacobians), then using (A2) and
+\eqref{eq:distsym},
+\begin{equation}\label{eq:D2tau}
+D_2[v_\tau]=\int p(\tau\bs)\int v(\hbs\mid\bs)\,\delta_2(\tau\bs,\tau\hbs)\,
+\dd\hbs\,\dd\bs=D_2[v].
+\end{equation}
+The same substitution gives the marginal of $v_\tau$ as $\mu_2(\tau\hbs)$, and hence
+\begin{equation}\label{eq:I2tau}
+I_2[v_\tau]=\int p(\tau\bs)\int v(\hbs\mid\bs)
+\log\frac{v(\hbs\mid\bs)}{\mu_2(\hbs)}\,\dd\hbs\,\dd\bs=I_2[v].
+\end{equation}
+$D_2$ is linear and $I_2$ is convex in $v$ for fixed $p$ (Cover \& Thomas, Thm~2.7.4).
+So for any optimum $v^*$, the average $\bar v=\tfrac12(v^*+v^*_\tau)$ has the same
+distortion and no larger rate; it is also optimal and satisfies
+$\bar v(\tau\hbs\mid\tau\bs)=\bar v(\hbs\mid\bs)$. Its marginal is exchangeable:
+\begin{equation}\label{eq:mu2exch}
+\mu_2(\tau\hbs)=\int p(\bs)\,\bar v(\tau\hbs\mid\bs)\,\dd\bs
+\overset{\bs=\tau\bs'}{=}\int p(\tau\bs')\,\bar v(\tau\hbs\mid\tau\bs')\,\dd\bs'
+\overset{\text{(A2)}}{=}\int p(\bs')\,\bar v(\hbs\mid\bs')\,\dd\bs'=\mu_2(\hbs),
+\end{equation}
+where the middle step also uses $\bar v(\tau\hbs\mid\tau\bs')=\bar v(\hbs\mid\bs')$.
+Under (A2) we therefore take $\mu_2(\tau\hbs)=\mu_2(\hbs)$. This is derived, not
+assumed, and it does \emph{not} imply that $\mu_2$ factorizes.
+
+% =========================================================================
+\section{Set--label coordinates}\label{sec:coords}
+
+\subsection{Partition and coordinates}
+Choose a fundamental domain $\cF$ of $\tau$: a set containing exactly one member of each
+off-diagonal pair $\{\hbs,\tau\hbs\}$ (for scalars, $\hat s_1<\hat s_2$; for vectors,
+lexicographic order). Together with the diagonal it partitions the space of ordered pairs:
+\begin{equation}\label{eq:partition}
+\cS^2=\cF\cup\tau\cF\cup\cD\ \ \text{(disjoint)},\qquad
+\cD=\{\hbs:\hat s_1=\hat s_2\}=\{\hbs:\tau\hbs=\hbs\},\qquad \cU:=\cF\cup\cD .
+\end{equation}
+Every unordered set has exactly one representative $\hu\in\cU$. The label records which
+ordering was emitted; on the diagonal, where both orderings give the same pair, it is a
+fair coin $C$ on $\{e,\tau\}$, independent of $(\bS,\hbS)$. With $e\hu=\hu$,
+\begin{equation}\label{eq:coords}
+\hbS=\Pi\,\hU,\qquad
+\Pi=\begin{cases} e & \hbS\in\cF\\ \tau & \hbS\in\tau\cF\\ C & \hbS\in\cD .\end{cases}
+\end{equation}
+On $\cD$, $e\hu=\tau\hu=\hu$, so $\hbS=\Pi\hU$ holds for every outcome.%
+\footnote{Integrals over $\cD$ are taken against whatever measure $\mu_2$ (equivalently
+$v$) places on the diagonal: a density $\eta$ along the diagonal line, atoms, or nothing.
+No assumption is made that this measure vanishes.}
+The coin weight is the probability the coin gives each label:
+\begin{equation}\label{eq:omega}
+\omega(\hu):=\begin{cases}1&\hu\in\cF\\ \tfrac12&\hu\in\cD .\end{cases}
+\end{equation}
+
+\subsection{The encoder in coordinates}
+Off the diagonal, the event ``set $\approx\hu$, label $\Pi$'' is the event
+$\hbS\in\Pi(\dd\hu)$; since $|\det\tau|=1$,
+\begin{equation}\label{eq:offdiag}
+P(\hU\in\dd\hu,\Pi=e\mid\bs)=v(\hu\mid\bs)\,\dd\hu,\qquad
+P(\hU\in\dd\hu,\Pi=\tau\mid\bs)=v(\tau\hu\mid\bs)\,\dd\hu\qquad(\hu\in\cF).
+\end{equation}
+On the diagonal, $\hbS\in\dd\hu$ has probability $v(\hu\mid\bs)\,\dd\hu$ and the coin is
+independent of it:
+\begin{equation}\label{eq:ondiag}
+P(\hU\in\dd\hu,\Pi\mid\bs)=\tfrac12\,v(\hu\mid\bs)\,\dd\hu\quad\text{for each }\Pi
+\qquad(\hu\in\cD).
+\end{equation}
+With \eqref{eq:omega}, both cases are one formula:
+\begin{equation}\label{eq:pcoord}
+\boxed{\;p(\hu,\Pi\mid\bs)=\omega(\hu)\,v(\Pi\hu\mid\bs)\qquad\forall\,\hu\in\cU\;}
+\end{equation}
+Conversely, the probability of an ordered pair is the total probability of the
+coordinate points that land on it. Off the diagonal one point lands on each pair; on the
+diagonal both labels land on the same pair:
+\begin{equation}\label{eq:vfromp}
+v(\Pi\hu\mid\bs)=\begin{cases}p(\hu,\Pi\mid\bs)&\hu\in\cF\\[2pt]
+\sum_{\Pi'}p(\hu,\Pi'\mid\bs)&\hu\in\cD .\end{cases}
+\end{equation}
+
+\paragraph{Which set.} Summing \eqref{eq:pcoord} over the two labels (on $\cD$ this is
+$\tfrac12(v+v)=v$):
+\begin{equation}\label{eq:W}
+W(\hu\mid\bs):=\sum_\Pi p(\hu,\Pi\mid\bs)
+=\omega(\hu)\big[v(\hu\mid\bs)+v(\tau\hu\mid\bs)\big].
+\end{equation}
+
+\paragraph{Which labelling.} Dividing \eqref{eq:pcoord} by \eqref{eq:W}, $\omega$ cancels,
+and on $\cD$ the ratio is $v/2v=\tfrac12$:
+\begin{equation}\label{eq:pi}
+\pi(\Pi\mid\hu,\bs):=\frac{p(\hu,\Pi\mid\bs)}{W(\hu\mid\bs)}
+=\frac{v(\Pi\hu\mid\bs)}{v(\hu\mid\bs)+v(\tau\hu\mid\bs)} .
+\end{equation}
+By construction,
+\begin{equation}\label{eq:Wpi}
+p(\hu,\Pi\mid\bs)=W(\hu\mid\bs)\,\pi(\Pi\mid\hu,\bs),\qquad
+\sum_\Pi\pi(\Pi\mid\hu,\bs)=1 .
+\end{equation}
+
+\paragraph{Marginal side.} Integrating \eqref{eq:pcoord} against $p(\bs)$ and using
+\eqref{eq:mu2},
+\begin{equation}\label{eq:marg}
+\begin{gathered}
+p(\hu,\Pi)=\omega(\hu)\,\mu_2(\Pi\hu),\qquad
+\bar W(\hu):=\sum_\Pi p(\hu,\Pi)=\omega(\hu)\big[\mu_2(\hu)+\mu_2(\tau\hu)\big],\\
+\pi_0(\Pi\mid\hu):=\frac{p(\hu,\Pi)}{\bar W(\hu)}=\frac{\mu_2(\Pi\hu)}{\mu_2(\hu)+\mu_2(\tau\hu)} .
+\end{gathered}
+\end{equation}
+The prior label is the average posterior label. By Bayes,
+$p(\bs\mid\hu)=p(\bs)W(\hu\mid\bs)/\bar W(\hu)$, so with \eqref{eq:Wpi},
+\begin{equation}\label{eq:bayes}
+\int p(\bs\mid\hu)\,\pi(\Pi\mid\hu,\bs)\,\dd\bs
+=\frac{\int p(\bs)\,p(\hu,\Pi\mid\bs)\,\dd\bs}{\bar W(\hu)}
+=\frac{p(\hu,\Pi)}{\bar W(\hu)}=\pi_0(\Pi\mid\hu).
+\end{equation}
+
+\paragraph{Change of variables.} For any function $f$ on $\cS^2$, split the integral with
+\eqref{eq:partition}, substitute $\hbs=\tau\hu$ in the middle term (unit Jacobian), and
+write $v=\sum_\Pi\tfrac12 v$ on $\cD$:
+\begin{equation}\label{eq:Psplit}
+\int_{\cS^2}f\,v\,\dd\hbs
+=\int_{\cF}f(\hu)\,v(\hu\mid\bs)\,\dd\hu+\int_{\cF}f(\tau\hu)\,v(\tau\hu\mid\bs)\,\dd\hu
++\int_{\cD}\sum_\Pi f(\hu)\,\tfrac12\,v(\hu\mid\bs)\,\dd\hu .
+\end{equation}
+By \eqref{eq:pcoord} the three terms combine into
+\begin{equation}\label{eq:P}
+\boxed{\;\int_{\cS^2}f(\hbs)\,v(\hbs\mid\bs)\,\dd\hbs
+=\sum_\Pi\int_{\cU}f(\Pi\hu)\,p(\hu,\Pi\mid\bs)\,\dd\hu\;}
+\end{equation}
+and likewise for $\mu_2$ with $p(\hu,\Pi)$. We refer to this identity as (P).
+
+\subsection{The Gibbs encoder in coordinates}
+Define the unnormalized Gibbs weight; then \eqref{eq:gibbs} reads
+\begin{equation}\label{eq:Psi}
+\Psi(\hbs\mid\bs):=\mu_2(\hbs)\,e^{-\beta\delta_2(\bs,\hbs)},\qquad
+v(\Pi\hu\mid\bs)=\frac{\Psi(\Pi\hu\mid\bs)}{Z_2(\bs)} .
+\end{equation}
+Define the \emph{binding contrast} (cost of the swapped assignment minus cost of the
+correct one) and the prior log-odds, at the representative $\hu=(\hu_1,\hu_2)$:
+\begin{equation}\label{eq:Delta}
+\begin{gathered}
+\Delta(\bs,\hu):=\delta_2(\bs,\tau\hu)-\delta_2(\bs,\hu)
+=\big[d(s_1,\hu_2)+d(s_2,\hu_1)\big]-\big[d(s_1,\hu_1)+d(s_2,\hu_2)\big],\\
+\kappa(\hu):=\log\frac{\mu_2(\hu)}{\mu_2(\tau\hu)} .
+\end{gathered}
+\end{equation}
+Read off from \eqref{eq:Delta}:
+\begin{equation}\label{eq:Deltaprops}
+\begin{gathered}
+\Delta(\bs,\tau\hu)=-\Delta(\bs,\hu),\qquad \Delta(\tau\bs,\hu)=-\Delta(\bs,\hu),\qquad
+\kappa(\tau\hu)=-\kappa(\hu),\\
+\Delta=\kappa=0\ \text{on }\cD,\qquad \Delta=0\ \text{if }s_1=s_2 .
+\end{gathered}
+\end{equation}
+The ratio of the two orderings is
+\begin{equation}\label{eq:Psiratio}
+\frac{\Psi(\hu\mid\bs)}{\Psi(\tau\hu\mid\bs)}
+=\frac{\mu_2(\hu)}{\mu_2(\tau\hu)}\,
+e^{-\beta[\delta_2(\bs,\hu)-\delta_2(\bs,\tau\hu)]}
+=e^{\beta\Delta(\bs,\hu)+\kappa(\hu)} .
+\end{equation}
+Substituting \eqref{eq:Psi} into \eqref{eq:pi}, $Z_2$ cancels. For $\Pi=e$, divide by
+$\Psi(\hu)$ and use \eqref{eq:Psiratio}; for $\Pi=\tau$, divide by $\Psi(\tau\hu)$:
+\begin{equation}\label{eq:pistep}
+\pi(e\mid\hu,\bs)=\frac{1}{1+e^{-\beta\Delta(\bs,\hu)-\kappa(\hu)}}
+=\sig\big(\beta\Delta(\bs,\hu)+\kappa(\hu)\big),\qquad
+\pi(\tau\mid\hu,\bs)=\sig\big(-\beta\Delta(\bs,\hu)-\kappa(\hu)\big).
+\end{equation}
+By the antisymmetry in \eqref{eq:Deltaprops}, both labels are covered by
+\begin{equation}\label{eq:pigibbs}
+\pi(\Pi\mid\hu,\bs)=\frac{\Psi(\Pi\hu\mid\bs)}{\Psi(\hu\mid\bs)+\Psi(\tau\hu\mid\bs)}
+=\sig\big(\beta\Delta(\bs,\Pi\hu)+\kappa(\Pi\hu)\big),
+\end{equation}
+which gives $\sig(0)=\tfrac12$ on $\cD$ for any $\mu_2$.
+Under (A2), \eqref{eq:mu2exch} gives $\kappa\equiv0$:
+\begin{equation}\label{eq:piA2}
+\boxed{\;\pi(\Pi\mid\hu,\bs)=\sig\big(\beta\,\Delta(\bs,\Pi\hu)\big),
+\qquad \pi_0\equiv\tfrac12\;}
+\end{equation}
+
+\paragraph{Symmetric form of $W$ (A2).} Let $m$ be the geometric mean of the four kernels;
+by \eqref{eq:Psiratio}, the two orderings sit symmetrically around it:
+\begin{equation}\label{eq:m}
+\begin{gathered}
+m(\bs,\hu):=\big[K(s_1,\hu_1)K(s_2,\hu_2)K(s_1,\hu_2)K(s_2,\hu_1)\big]^{1/2},\\
+\Psi(\hu)=\mu_2(\hu)\,m\,e^{\beta\Delta/2},\qquad
+\Psi(\tau\hu)=\mu_2(\hu)\,m\,e^{-\beta\Delta/2}.
+\end{gathered}
+\end{equation}
+Substituting into \eqref{eq:W} (on $\cD$ the formula reads $\tfrac12\cdot\mu_2m\cdot2=\mu_2m$):
+\begin{equation}\label{eq:WA2}
+W(\hu\mid\bs)=\frac{\omega(\hu)\,\mu_2(\hu)\,m(\bs,\hu)\,
+2\cosh\!\big(\beta\Delta(\bs,\hu)/2\big)}{Z_2(\bs)} .
+\end{equation}
+The \emph{collision mass} is the probability that the channel emits a diagonal pair:
+\begin{equation}\label{eq:eps}
+\varepsilon(\bs):=\int_{\cD}W(\hu\mid\bs)\,\dd\hu=P(\hU\in\cD\mid\bs).
+\end{equation}
+
+% =========================================================================
+\section{Decomposition of $I(\bS;\hbS)$}\label{sec:mi}
+
+\subsection{Step 1: $I(\bS;\hbS)=I(\bS;\hU,\Pi)$}
+Apply (P), \eqref{eq:P}, to \eqref{eq:I2} with $f=\log(v/\mu_2)$:
+\begin{equation}\label{eq:I2P}
+I_2=\int p(\bs)\sum_\Pi\int_{\cU}p(\hu,\Pi\mid\bs)
+\log\frac{v(\Pi\hu\mid\bs)}{\mu_2(\Pi\hu)}\,\dd\hu\,\dd\bs .
+\end{equation}
+By \eqref{eq:pcoord} and \eqref{eq:marg}, the ratio inside the log is the coordinate
+likelihood ratio ($\omega$ cancels):
+\begin{equation}\label{eq:ratioid}
+\frac{v(\Pi\hu\mid\bs)}{\mu_2(\Pi\hu)}
+=\frac{\omega(\hu)\,v(\Pi\hu\mid\bs)}{\omega(\hu)\,\mu_2(\Pi\hu)}
+=\frac{p(\hu,\Pi\mid\bs)}{p(\hu,\Pi)} .
+\end{equation}
+So \eqref{eq:I2P} is definition \eqref{eq:Idef} with $X=\bS$, $Y=(\hU,\Pi)$:
+\begin{equation}\label{eq:I2UPi}
+I_2=\int p(\bs)\sum_\Pi\int_{\cU}p(\hu,\Pi\mid\bs)
+\log\frac{p(\hu,\Pi\mid\bs)}{p(\hu,\Pi)}\,\dd\hu\,\dd\bs=I(\bS;\hU,\Pi).
+\end{equation}
+
+\subsection{Step 2: chain rule}
+Factor numerator and denominator with \eqref{eq:Wpi} and \eqref{eq:marg}:
+\begin{equation}\label{eq:factor2}
+p(\hu,\Pi\mid\bs)=W(\hu\mid\bs)\,\pi(\Pi\mid\hu,\bs),\qquad
+p(\hu,\Pi)=\bar W(\hu)\,\pi_0(\Pi\mid\hu).
+\end{equation}
+Dividing, the ratio of products is the product of ratios,
+\begin{equation}\label{eq:ratioprod}
+\frac{p(\hu,\Pi\mid\bs)}{p(\hu,\Pi)}
+=\frac{W(\hu\mid\bs)\,\pi(\Pi\mid\hu,\bs)}{\bar W(\hu)\,\pi_0(\Pi\mid\hu)}
+=\frac{W(\hu\mid\bs)}{\bar W(\hu)}\cdot\frac{\pi(\Pi\mid\hu,\bs)}{\pi_0(\Pi\mid\hu)},
+\end{equation}
+and the log of a product is a sum of logs:
+\begin{equation}\label{eq:logsplit}
+\log\frac{p(\hu,\Pi\mid\bs)}{p(\hu,\Pi)}
+=\log\frac{W(\hu\mid\bs)}{\bar W(\hu)}+\log\frac{\pi(\Pi\mid\hu,\bs)}{\pi_0(\Pi\mid\hu)} .
+\end{equation}
+Substituting \eqref{eq:factor2}--\eqref{eq:logsplit} into \eqref{eq:I2UPi}:
+\begin{equation}\label{eq:T1T2}
+I_2=\underbrace{\int p\int_{\cU}\sum_\Pi W\pi\,\log\frac{W}{\bar W}}_{T_1}
++\underbrace{\int p\int_{\cU}\sum_\Pi W\pi\,\log\frac{\pi}{\pi_0}}_{T_2} .
+\end{equation}
+In $T_1$ the log does not depend on $\Pi$, so $\sum_\Pi\pi=1$. Since
+$W=p(\hu\mid\bs)$ and $\bar W=p(\hu)$, what remains is \eqref{eq:Idef} for
+$(\bS,\hU)$:
+\begin{equation}\label{eq:T1}
+T_1=\int p(\bs)\int_{\cU}W(\hu\mid\bs)\log\frac{W(\hu\mid\bs)}{\bar W(\hu)}\,
+\dd\hu\,\dd\bs=I(\bS;\hU).
+\end{equation}
+In $T_2$ the weight $p\,W\pi$ is the joint $p(\bs,\hu,\Pi)$. The product rule
+$p(\bs,\Pi\mid\hu)=p(\bs\mid\hu)\,p(\Pi\mid\hu,\bs)$ rewrites the ratio in
+\eqref{eq:Icdef}:
+\begin{equation}\label{eq:ratiocond}
+\frac{p(\bs,\Pi\mid\hu)}{p(\bs\mid\hu)\,p(\Pi\mid\hu)}
+=\frac{p(\Pi\mid\hu,\bs)}{p(\Pi\mid\hu)}
+=\frac{\pi(\Pi\mid\hu,\bs)}{\pi_0(\Pi\mid\hu)},
+\end{equation}
+so $T_2$ is \eqref{eq:Icdef} with $X=\bS$, $Y=\Pi$, $Z=\hU$:
+\begin{equation}\label{eq:T2}
+T_2=I(\bS;\Pi\mid\hU).
+\end{equation}
+\begin{equation}\label{eq:MIdecomp}
+\boxed{\;I(\bS;\hbS)=\underbrace{I(\bS;\hU)}_{R^{\rm set}}
++\underbrace{I(\bS;\Pi\mid\hU)}_{R^{\rm bind}}\;}
+\end{equation}
+
+\subsection{Step 3: the binding rate as a difference of entropies}
+Split the log in $T_2$:
+\begin{equation}\label{eq:T2split}
+I(\bS;\Pi\mid\hU)=\E\big[\log\pi(\Pi\mid\hU,\bS)\big]-\E\big[\log\pi_0(\Pi\mid\hU)\big].
+\end{equation}
+The first term is minus a conditional entropy, by \eqref{eq:Hdef}:
+\begin{equation}\label{eq:HPiUS}
+H(\Pi\mid\hU,\bS)=-\E\big[\log\pi(\Pi\mid\hU,\bS)\big].
+\end{equation}
+In the second, $\pi_0$ does not depend on $\bs$, so integrate $\bs$ out first using
+\eqref{eq:marg}:
+\begin{equation}\label{eq:HPiU}
+-\E\big[\log\pi_0(\Pi\mid\hU)\big]
+=-\sum_\Pi\int_{\cU}p(\hu,\Pi)\log\pi_0(\Pi\mid\hu)\,\dd\hu=H(\Pi\mid\hU).
+\end{equation}
+Substituting \eqref{eq:HPiUS}--\eqref{eq:HPiU} into \eqref{eq:T2split}:
+\begin{equation}\label{eq:bindrate}
+I(\bS;\Pi\mid\hU)=H(\Pi\mid\hU)-H(\Pi\mid\hU,\bS).
+\end{equation}
+The \emph{binding uncertainty} is the residual uncertainty about the label once the set
+and the cue are known:
+\begin{equation}\label{eq:Bdef}
+\boxed{\;B:=H(\Pi\mid\hU,\bS)\;}
+\end{equation}
+To evaluate $H(\Pi\mid\hU)$, write \eqref{eq:HPiU} with $p(\hu,\Pi)=\bar W\pi_0$ and sum
+over the two labels:
+\begin{equation}\label{eq:HPiUint}
+H(\Pi\mid\hU)=\int_{\cU}\bar W(\hu)\,H_b\big(\pi_0(e\mid\hu)\big)\,\dd\hu .
+\end{equation}
+Under (A2), $\pi_0\equiv\tfrac12$ by \eqref{eq:piA2}, so $H_b=\log2$. The remaining
+weight integrates to one by (P) for $\mu_2$ with $f\equiv1$:
+\begin{equation}\label{eq:HPiUlog2}
+H(\Pi\mid\hU)=\log2\int_{\cU}\bar W\,\dd\hu
+=\log2\sum_\Pi\int_{\cU}p(\hu,\Pi)\,\dd\hu=\log2\int_{\cS^2}\mu_2\,\dd\hbs=\log2 .
+\end{equation}
+Substituting \eqref{eq:bindrate}, \eqref{eq:Bdef}, \eqref{eq:HPiUlog2} into
+\eqref{eq:MIdecomp}:
+\begin{equation}\label{eq:MIfinal}
+\boxed{\;I(\bS;\hbS)=I(\bS;\hU)+\log2-B,\qquad R^{\rm bind}=\log2-B\;}
+\end{equation}
+$\Pi$ is binary, so
+\begin{equation}\label{eq:Bbounds}
+0\le B\le\log2,\qquad 0\le R^{\rm bind}\le\log2 .
+\end{equation}
+
+% =========================================================================
+\section{The binding uncertainty $B$}\label{sec:B}
+
+\subsection{From the definition to a per-set binary entropy}
+Write \eqref{eq:HPiUS} with the weights of \eqref{eq:Wpi}:
+\begin{equation}\label{eq:Bint}
+B=-\int p(\bs)\int_{\cU}\sum_\Pi W(\hu\mid\bs)\,\pi(\Pi\mid\hu,\bs)
+\log\pi(\Pi\mid\hu,\bs)\,\dd\hu\,\dd\bs .
+\end{equation}
+With $\pi(\tau\mid\hu,\bs)=1-\pi(e\mid\hu,\bs)$, the inner sum is a binary entropy:
+\begin{equation}\label{eq:innerHb}
+-\sum_\Pi W\pi\log\pi
+=-W\big[\pi(e)\log\pi(e)+(1-\pi(e))\log(1-\pi(e))\big]
+=W\,H_b\big(\pi(e\mid\hu,\bs)\big).
+\end{equation}
+\begin{equation}\label{eq:BHb}
+B=\int p(\bs)\int_{\cU}W(\hu\mid\bs)\,H_b\big(\pi(e\mid\hu,\bs)\big)\,\dd\hu\,\dd\bs .
+\end{equation}
+
+\subsection{Binary entropy of a logistic}
+Take $\pi=\sig(z)$, so $1-\pi=\sig(-z)$. The two logs are
+\begin{gather}
+\log\sig(z)=-\log\big(1+e^{-z}\big),\label{eq:logsig}\\
+\log\sig(-z)=-\log\big[e^{z}\big(1+e^{-z}\big)\big]=-z-\log\big(1+e^{-z}\big).
+\label{eq:logsigm}
+\end{gather}
+Inserting into \eqref{eq:Hbdef} and using $\sig(z)+\sig(-z)=1$:
+\begin{equation}\label{eq:Hbsig}
+H_b(\sig(z))=\sig(z)\log(1+e^{-z})+\sig(-z)\big[z+\log(1+e^{-z})\big]
+=\log(1+e^{-z})+z\,\sig(-z).
+\end{equation}
+Rewrite each piece with half-arguments:
+\begin{gather}
+\log(1+e^{-z})=\log\big[e^{-z/2}\big(e^{z/2}+e^{-z/2}\big)\big]
+=-\tfrac z2+\log\big(2\cosh\tfrac z2\big),\label{eq:halflog}\\
+\sig(-z)=\frac{e^{-z/2}}{e^{z/2}+e^{-z/2}}
+=\frac{\cosh\tfrac z2-\sinh\tfrac z2}{2\cosh\tfrac z2}
+=\tfrac12\Big(1-\tanh\tfrac z2\Big).\label{eq:halfsig}
+\end{gather}
+Substituting \eqref{eq:halflog}--\eqref{eq:halfsig} into \eqref{eq:Hbsig}, the $\pm z/2$
+terms cancel:
+\begin{equation}\label{eq:h}
+\boxed{\;h(z):=H_b(\sig(z))=\log\Big(2\cosh\frac z2\Big)-\frac z2\tanh\frac z2\;}
+\end{equation}
+Properties:
+\begin{equation}\label{eq:hprops}
+h(-z)=h(z),\qquad h(0)=\log2 .
+\end{equation}
+Using $\tfrac{\dd}{\dd z}\log(2\cosh\tfrac z2)=\tfrac12\tanh\tfrac z2$, $h$ decreases in
+$|z|$:
+\begin{equation}\label{eq:hprime}
+h'(z)=\tfrac12\tanh\tfrac z2-\Big[\tfrac12\tanh\tfrac z2+\tfrac z4\sech^2\tfrac z2\Big]
+=-\frac z4\,\sech^2\frac z2 .
+\end{equation}
+For large $|z|$, $\log(2\cosh\tfrac z2)\approx\tfrac{|z|}2+e^{-|z|}$ and
+$\tanh\tfrac{|z|}2\approx1-2e^{-|z|}$:
+\begin{equation}\label{eq:hasym}
+h(z)\simeq\big(1+|z|\big)\,e^{-|z|}\qquad(|z|\gg1).
+\end{equation}
+
+\subsection{$B$ for the Gibbs encoder (A2)}
+By \eqref{eq:piA2}, $\pi(e\mid\hu,\bs)=\sig(\beta\Delta(\bs,\hu))$. Substituting into
+\eqref{eq:BHb} with \eqref{eq:h}:
+\begin{equation}\label{eq:bs}
+\boxed{\;b(\bs)=\int_{\cU}W(\hu\mid\bs)\,h\big(\beta\Delta(\bs,\hu)\big)\,\dd\hu,\qquad
+B=\int p(\bs)\,b(\bs)\,\dd\bs\;}
+\end{equation}
+On $\cD$, $\Delta=0$ and $h(0)=\log2$, so the collision term appears automatically:
+\begin{equation}\label{eq:bssplit}
+b(\bs)=\int_{\cF}W(\hu\mid\bs)\,h\big(\beta\Delta(\bs,\hu)\big)\,\dd\hu
++\log2\cdot\varepsilon(\bs).
+\end{equation}
+\paragraph{Expectation over channel outputs.} $h$ is even and $\Delta$ antisymmetric, so
+$h(\beta\Delta(\bs,\Pi\hu))=h(\beta\Delta(\bs,\hu))$ for both labels, and
+$\sum_\Pi p(\hu,\Pi\mid\bs)\,h(\beta\Delta(\bs,\Pi\hu))=W\,h(\beta\Delta(\bs,\hu))$.
+Applying (P) in reverse:
+\begin{equation}\label{eq:bsv}
+b(\bs)=\int_{\cS^2}v(\hbs\mid\bs)\,h\big(\beta\Delta(\bs,\hbs)\big)\,\dd\hbs,\qquad
+B=\E_{p\,v}\big[h(\beta\Delta)\big].
+\end{equation}
+\paragraph{Explicit form,} using \eqref{eq:WA2}:
+\begin{equation}\label{eq:bsexplicit}
+b(\bs)=\frac{2}{Z_2(\bs)}\int_{\cU}\omega(\hu)\,\mu_2(\hu)\,m(\bs,\hu)\,
+\cosh\!\Big(\frac{\beta\Delta}{2}\Big)\,h(\beta\Delta)\,\dd\hu .
+\end{equation}
+
+\subsection{Quadratic distortion}
+Take $d(s,\hat s)=\tfrac12\|s-\hat s\|^2$ and expand \eqref{eq:Delta}. Every
+$\|s_j\|^2$ and $\|\hu_j\|^2$ appears once with each sign and cancels:
+\begin{equation}\label{eq:Deltaexpand}
+\Delta=\tfrac12\Big[\|s_1-\hu_2\|^2+\|s_2-\hu_1\|^2-\|s_1-\hu_1\|^2-\|s_2-\hu_2\|^2\Big]
+=\langle s_1,\hu_1-\hu_2\rangle-\langle s_2,\hu_1-\hu_2\rangle,
+\end{equation}
+\begin{equation}\label{eq:Deltaquad}
+\boxed{\;\Delta(\bs,\hu)=\big\langle s_1-s_2,\;\hu_1-\hu_2\big\rangle\;}
+\end{equation}
+\paragraph{Collision mass.} On $\cD$, $\hu=(u,u)$, $\Delta=0$ and
+$m=K(s_1,u)K(s_2,u)$. With $\eta$ the density of $\mu_2$ along the diagonal,
+\eqref{eq:WA2} and \eqref{eq:eps} give
+\begin{equation}\label{eq:epsK}
+\varepsilon(\bs)=\frac{1}{Z_2(\bs)}\int\eta(u)\,K(s_1,u)\,K(s_2,u)\,\dd u .
+\end{equation}
+Write $s_{1,2}=m_s\pm\tfrac12\mathbf d$, with $\Lambda:=\|\mathbf d\|=\|s_1-s_2\|$. The
+cross terms $\pm\langle m_s-u,\mathbf d\rangle$ cancel (parallelogram identity):
+\begin{equation}\label{eq:parallelogram}
+\|s_1-u\|^2+\|s_2-u\|^2=2\|m_s-u\|^2+\tfrac12\Lambda^2 .
+\end{equation}
+Multiplying by $-\beta/2$, exponentiating, and substituting into \eqref{eq:epsK}:
+\begin{equation}\label{eq:epsquad}
+\boxed{\;\varepsilon(\bs)=\frac{e^{-\beta\Lambda^2/4}}{Z_2(\bs)}
+\int\eta(u)\,e^{-\beta\|m_s-u\|^2}\,\dd u\;}
+\end{equation}
+
+\subsection{Checks}
+Coincident items: $s_1=s_2$ makes $\Delta\equiv0$, so $h\equiv\log2$ and
+\begin{equation}\label{eq:checkcoinc}
+b(\bs)=\log2\int_{\cU}W\,\dd\hu=\log2\quad\Longrightarrow\quad R^{\rm bind}=0 .
+\end{equation}
+Well-separated items: if $\beta|\Delta|\gg1$ on the off-diagonal mass, \eqref{eq:hasym}
+removes the first term of \eqref{eq:bssplit}, leaving a floor that itself decays as
+$e^{-\beta\Lambda^2/4}$ by \eqref{eq:epsquad}:
+\begin{equation}\label{eq:checksep}
+b(\bs)\;\longrightarrow\;\log2\cdot\varepsilon(\bs).
+\end{equation}
+No diagonal mass in the marginal recovers the results that assumed it:
+\begin{equation}\label{eq:checknodiag}
+\eta\equiv0\quad\Longrightarrow\quad\varepsilon\equiv0 .
+\end{equation}
+
+\subsection{Special case: atomic, uniform marginal}
+Let $\mu_2$ place atoms on $(\hat s^\circ_a,\hat s^\circ_b)$, $a,b\in\{1,\dots,n\}$, and
+$v=\sum_{a,b}r_{ab}(\bs)\,\delta(\hat s_1-\hat s^\circ_a)\delta(\hat s_2-\hat s^\circ_b)$.
+$\cU$ becomes the sets $\{a,b\}$ with $a<b$ ($\omega=1$) and $\{a,a\}$ ($\omega=\tfrac12$).
+By \eqref{eq:W},
+\begin{equation}\label{eq:Watomic}
+W_{ab}=r_{ab}+r_{ba}\ \ (a<b),\qquad W_{aa}=\tfrac12\big(r_{aa}+r_{aa}\big)=r_{aa},
+\end{equation}
+and \eqref{eq:bssplit} becomes NMP-(789):
+\begin{equation}\label{eq:batomic}
+b(\bs)=\sum_{a<b}W_{ab}(\bs)\,h\big(\beta\Delta_{ab}(\bs)\big)
++\log2\sum_a r_{aa}(\bs).
+\end{equation}
+With uniform weights $\mu_2=n^{-2}\sum_{a,b}\delta\delta$, the encoder factorizes as in
+\eqref{eq:factorized}, $r_{aa}=r^0_a(s_1)r^0_a(s_2)$ with
+$r^0_a(s)=K(s,\hat s^\circ_a)/\sum_cK(s,\hat s^\circ_c)$ and
+$\hat Z(s)=\tfrac1n\sum_aK(s,\hat s^\circ_a)$; then \eqref{eq:parallelogram} gives
+NMP-(787):
+\begin{equation}\label{eq:epsatomic}
+\varepsilon(\bs)=\frac1n\,e^{-\beta\Lambda^2/4}\,
+\frac{\hat Z^{(2\beta)}(m_s)}{\hat Z(s_1)\,\hat Z(s_2)},\qquad
+\hat Z^{(2\beta)}(m_s)=\frac1n\sum_a e^{-\beta\|m_s-\hat s^\circ_a\|^2}.
+\end{equation}
+
+% =========================================================================
+\section{Optimal $\beta$: one item vs two items}\label{sec:beta}
+
+Assume independent items, $p(\bs)=p_1(s_1)\,p_1(s_2)$, which implies (A2). Let $D_1(R)$
+be the single-item distortion--rate function and $\theta_1(R)=1/\beta_1(R)$ its
+multiplier.
+
+\subsection{Any joint encoder needs at least the sum of per-item rates}
+By \eqref{eq:Hdef}--\eqref{eq:Idef}, mutual information is a difference of entropies
+(differential where continuous):
+\begin{equation}\label{eq:Ient}
+I(X;Y)=\E\Big[\log\frac{p(X\mid Y)}{p(X)}\Big]=H(X)-H(X\mid Y).
+\end{equation}
+By independence, $H(\bS)=H(S_1)+H(S_2)$:
+\begin{equation}\label{eq:I2ent}
+I_2=H(S_1)+H(S_2)-H(S_1,S_2\mid\hbS).
+\end{equation}
+Subadditivity of conditional entropy, since $I(S_1;S_2\mid\hbS)\ge0$:
+\begin{equation}\label{eq:subadd}
+H(S_1,S_2\mid\hbS)=H(S_1\mid\hbS)+H(S_2\mid\hbS)-I(S_1;S_2\mid\hbS)
+\le H(S_1\mid\hbS)+H(S_2\mid\hbS).
+\end{equation}
+Conditioning reduces entropy, since $I(S_j;\hat S_{j'}\mid\hat S_j)\ge0$ ($j'$ the other
+slot):
+\begin{equation}\label{eq:condreduce}
+H(S_j\mid\hbS)=H(S_j\mid\hat S_j)-I(S_j;\hat S_{j'}\mid\hat S_j)\le H(S_j\mid\hat S_j).
+\end{equation}
+Substituting \eqref{eq:subadd}--\eqref{eq:condreduce} into \eqref{eq:I2ent} and using
+\eqref{eq:Ient} per slot:
+\begin{equation}\label{eq:I2lower}
+I_2\ge I(S_1;\hat S_1)+I(S_2;\hat S_2).
+\end{equation}
+$D_2=\sum_j\E[d(S_j,\hat S_j)]$ depends only on the pairwise joints $p(s_j,\hat s_j)$.
+The product channel $v_1(\hat s_1\mid s_1)v_1(\hat s_2\mid s_2)$ reproduces them, hence
+$D_2$; its marginal is $\mu\otimes\mu$, so the log in \eqref{eq:I2} splits and
+\eqref{eq:I2lower} holds with equality:
+\begin{equation}\label{eq:productattains}
+\log\frac{v_1(\hat s_1\mid s_1)\,v_1(\hat s_2\mid s_2)}{\mu(\hat s_1)\,\mu(\hat s_2)}
+=\sum_j\log\frac{v_1(\hat s_j\mid s_j)}{\mu(\hat s_j)}
+\quad\Longrightarrow\quad I_2=I(S_1;\hat S_1)+I(S_2;\hat S_2).
+\end{equation}
+The optimum can therefore be taken factorized, \eqref{eq:factorized}. If $\mu$ has atoms,
+$\mu_2$ has diagonal atoms; nothing here required otherwise.
+
+\subsection{Equal split of the budget}
+Both slots have the same source and distortion, so by the previous subsection
+\begin{equation}\label{eq:D2split}
+D_2(R)=\min_{R_a+R_b\le R}\big[D_1(R_a)+D_1(R_b)\big].
+\end{equation}
+$D_1$ is convex (Jensen) and nonincreasing:
+\begin{equation}\label{eq:jensenD}
+D_1(R_a)+D_1(R_b)\ge2\,D_1\Big(\frac{R_a+R_b}{2}\Big)\ge2\,D_1(R/2),
+\end{equation}
+with equality at $R_a=R_b=R/2$:
+\begin{equation}\label{eq:D2half}
+D_2(R)=2\,D_1(R/2),\qquad I_2=2\,I_1 .
+\end{equation}
+
+\subsection{$\beta$ as the slope of the distortion--rate curve}
+The single-item problem is convex, so strong duality holds:
+\begin{equation}\label{eq:duality}
+D_1(R)=\min_v\Big\{D_1[v]+\theta_1(R)\big(I_1[v]-R\big)\Big\}.
+\end{equation}
+By the envelope theorem only the explicit $R$-dependence survives differentiation:
+\begin{equation}\label{eq:envelope}
+\frac{\dd D_1}{\dd R}=-\theta_1(R)=-\frac{1}{\beta_1(R)} .
+\end{equation}
+Differentiating \eqref{eq:D2half}:
+\begin{equation}\label{eq:theta2}
+\frac{\dd D_2}{\dd R}=2\cdot\tfrac12\,D_1'(R/2)=-\theta_1(R/2)
+\quad\Longrightarrow\quad\theta_2(R)=\theta_1(R/2).
+\end{equation}
+Convexity, $D_1''\ge0$, makes $\theta_1=-D_1'$ nonincreasing in $R$; since $R/2<R$,
+\begin{equation}\label{eq:thetamono}
+\theta_1(R/2)\ge\theta_1(R).
+\end{equation}
+\begin{equation}\label{eq:beta2}
+\boxed{\;\beta_2(R)=\beta_1(R/2)\le\beta_1(R),\qquad\text{equivalently}\quad
+I_1(\beta_2)=\tfrac R2,\ \ I_1(\beta_1)=R\;}
+\end{equation}
+The inequality is strict when $D_1$ is strictly convex. Both slots share the single
+$\beta_2$, since \eqref{eq:gibbs} has one multiplier.
+
+\paragraph{Consequences.}
+\emph{Generalization:} $K=e^{-\beta d}$ broadens, so each item incurs more distortion
+(the set-size effect). \emph{Binding:} at fixed encoder geometry, smaller $\beta$ shrinks
+$|\beta\Delta|$, so $h$ increases by \eqref{eq:hprime}, and the collision factor
+$e^{-\beta\Lambda^2/4}$ in \eqref{eq:epsquad} grows. The total effect on $B$ is not
+signed in general, because $v$ (including $Z_2$ and $\eta$) also moves with $\beta$.
+
+\paragraph{Caveats.}
+For correlated items $H(\bS)<H(S_1)+H(S_2)$, so the reduction to per-item rates fails,
+subadditivity lowers the cost of the pair, and $\beta$ drops less than
+\eqref{eq:beta2}. If the budget scales with the number of items ($R\to2R$), then
+$\beta_2(2R)=\beta_1(R)$: $\beta$ is unchanged and only the binding problem remains.
+
+% =========================================================================
+\section{The encoder under a maximum binding uncertainty}\label{sec:constrained}
+
+\subsection{Problem}
+\begin{equation}\label{eq:cproblem}
+\min_v\;D_2[v]\quad\text{s.t.}\quad I_2[v]\le R,\qquad B[v]\le\epsilon,\qquad
+\int v(\hbs\mid\bs)\,\dd\hbs=1\ \ \forall\bs,
+\end{equation}
+with $B$ given by \eqref{eq:Bint}. $B\le\epsilon$ is an upper bound (it measures lost
+binding), so its multiplier enters with a plus sign:
+\begin{equation}\label{eq:cL}
+\mathcal L=D_2+\theta\big(I_2-R\big)+\theta_\pi\big(B-\epsilon\big)
++\int\lambda(\bs)\Big[\int v\,\dd\hbs-1\Big]\dd\bs,\qquad \theta,\theta_\pi\ge0 .
+\end{equation}
+
+\subsection{$B$ as a function of the encoder values; concavity}
+Write $x=v(\hu\mid\bs)$ and $y=v(\tau\hu\mid\bs)$ (on $\cD$, $x=y$). By \eqref{eq:W},
+\eqref{eq:pi}, \eqref{eq:BHb}, $b(\bs)$ is an integral of a two-argument function:
+\begin{equation}\label{eq:phi}
+b(\bs)=\int_{\cU}\omega(\hu)\,\phi\big(v(\hu\mid\bs),v(\tau\hu\mid\bs)\big)\,\dd\hu,
+\qquad \phi(x,y)=-x\log x-y\log y+(x+y)\log(x+y).
+\end{equation}
+Check: on $\cF$, $(x+y)H_b\big(\tfrac{x}{x+y}\big)=-x\log\tfrac{x}{x+y}-y\log\tfrac{y}{x+y}
+=\phi(x,y)$; on $\cD$, $\tfrac12\phi(v,v)=\tfrac12(-2v\log v+2v\log2v)=v\log2$.
+$\phi(x,y)=(x+y)H_b\big(\tfrac{x}{x+y}\big)$ is the perspective of the concave $H_b$, so
+it is concave, and so is $B$. The set $\{B\le\epsilon\}$ is therefore not convex in
+general: the solution below is a stationary point, not a guaranteed global optimum.
+
+\subsection{Functional derivatives}
+The free variables are the encoder values at coordinate points, $v(\Pi\hu\mid\bs)$.
+Differentiating $\phi$:
+\begin{equation}\label{eq:dphi}
+\partial_x\phi=-\log x-1+\log(x+y)+1=-\log\frac{x}{x+y}=-\log\pi(e\mid\hu,\bs),\qquad
+\partial_y\phi=-\log\pi(\tau\mid\hu,\bs).
+\end{equation}
+On $\cF$, $v(\Pi\hu\mid\bs)$ enters only through $\phi$ at this $\hu$, so
+\eqref{eq:dphi} applies directly. On $\cD$, $v(\hu\mid\bs)$ enters only as $v\log2$:
+\begin{equation}\label{eq:dphidiag}
+\frac{\dd}{\dd v}\big(v\log2\big)=\log2=-\log\tfrac12=-\log\pi(\Pi\mid\hu,\bs)
+\qquad(\hu\in\cD).
+\end{equation}
+Both cases give
+\begin{equation}\label{eq:dB}
+\boxed{\;\frac{\delta B}{\delta v(\Pi\hu\mid\bs)}=-\,p(\bs)\log\pi(\Pi\mid\hu,\bs)\;\ge0\;}
+\end{equation}
+The other derivatives are \eqref{eq:dD2} and \eqref{eq:dI2} evaluated at the ordered pair
+$\Pi\hu$.
+
+\subsection{Stationarity}
+Setting $\delta\mathcal L/\delta v(\Pi\hu\mid\bs)=0$:
+\begin{equation}\label{eq:cstat}
+p\,\delta_2(\bs,\Pi\hu)+\theta\,p\log\frac{v(\Pi\hu\mid\bs)}{\mu_2(\Pi\hu)}
+-\theta_\pi\,p\log\pi(\Pi\mid\hu,\bs)+\lambda(\bs)=0 .
+\end{equation}
+Dividing by $\theta p$, with $\beta=1/\theta$ and $\alpha:=\theta_\pi/\theta\ge0$, the
+$\bs$-only term becomes a normalizer, and with \eqref{eq:Psi}:
+\begin{equation}\label{eq:cgibbs}
+\boxed{\;v(\Pi\hu\mid\bs)=\frac{\Psi(\Pi\hu\mid\bs)\;\pi(\Pi\mid\hu,\bs)^{\alpha}}{Z_2(\bs)}\;}
+\end{equation}
+solved together with \eqref{eq:mu2} ($B$ does not depend on $\mu_2$, so the marginal update
+is unchanged). Complementary slackness:
+\begin{equation}\label{eq:cslack}
+\theta\big(I_2-R\big)=0,\qquad \theta_\pi\big(B-\epsilon\big)=0 .
+\end{equation}
+
+\subsection{Solving for the label posterior}
+\eqref{eq:cgibbs} is self-referential. By \eqref{eq:pi},
+$\pi(e)/\pi(\tau)=v(\hu)/v(\tau\hu)$; writing this ratio with \eqref{eq:cgibbs}, $Z_2$
+cancels:
+\begin{equation}\label{eq:cratio}
+\frac{\pi(e\mid\hu,\bs)}{\pi(\tau\mid\hu,\bs)}
+=\frac{\Psi(\hu\mid\bs)}{\Psi(\tau\hu\mid\bs)}
+\left[\frac{\pi(e\mid\hu,\bs)}{\pi(\tau\mid\hu,\bs)}\right]^{\alpha}.
+\end{equation}
+Let $t$ be the left side and use \eqref{eq:Psiratio}. For $\alpha<1$,
+\begin{equation}\label{eq:tsolve}
+t=e^{\beta\Delta+\kappa}\,t^{\alpha}
+\ \Longrightarrow\ t^{1-\alpha}=e^{\beta\Delta+\kappa}
+\ \Longrightarrow\ t=e^{\gamma(\beta\Delta+\kappa)},\qquad
+\gamma:=\frac{1}{1-\alpha}=\frac{\theta}{\theta-\theta_\pi}\ge1 .
+\end{equation}
+\begin{equation}\label{eq:cpi}
+\boxed{\;\pi(\Pi\mid\hu,\bs)
+=\sig\big(\gamma\big[\beta\Delta(\bs,\Pi\hu)+\kappa(\Pi\hu)\big]\big)
+=\frac{\Psi(\Pi\hu\mid\bs)^\gamma}{\Psi(\hu\mid\bs)^\gamma+\Psi(\tau\hu\mid\bs)^\gamma}\;}
+\end{equation}
+It is the logistic of \eqref{eq:pigibbs} with slope sharpened by $\gamma$; on $\cD$ it is
+still $\tfrac12$.
+
+\subsection{Closed-form encoder}
+Substituting \eqref{eq:cpi} into \eqref{eq:cgibbs}, the exponents combine because
+$1+\alpha\gamma=\gamma$:
+\begin{equation}\label{eq:cv}
+v(\Pi\hu\mid\bs)=\frac{\Psi(\Pi\hu)^\gamma\,
+\big[\Psi(\hu)^\gamma+\Psi(\tau\hu)^\gamma\big]^{-\alpha}}{Z_2(\bs)} .
+\end{equation}
+Summing \eqref{eq:cv} over the two labels with \eqref{eq:W}, and using $1-\alpha=1/\gamma$:
+\begin{equation}\label{eq:cW}
+\boxed{\;W(\hu\mid\bs)=\frac{\omega(\hu)\,
+\big[\Psi(\hu\mid\bs)^\gamma+\Psi(\tau\hu\mid\bs)^\gamma\big]^{1/\gamma}}{Z_2(\bs)}\;}
+\end{equation}
+The baseline weights a set by the \emph{sum} of its two orderings; the constraint replaces
+it by their $\gamma$-\emph{norm}, which tends to the \emph{max} as $\gamma\to\infty$.
+On $\cD$, $\Psi(\tau\hu)=\Psi(\hu)$ and \eqref{eq:cW} gives
+$\tfrac12(2\Psi^\gamma)^{1/\gamma}/Z_2=2^{-\alpha}\Psi/Z_2$: diagonal mass is damped by
+$2^{-\alpha}$. Requiring $\int_{\cU}W\,\dd\hu=1$:
+\begin{equation}\label{eq:cZ}
+Z_2(\bs)=\int_{\cU}\omega(\hu)\,
+\big[\Psi(\hu\mid\bs)^\gamma+\Psi(\tau\hu\mid\bs)^\gamma\big]^{1/\gamma}\,\dd\hu .
+\end{equation}
+Check $\alpha=0$: $\gamma=1$, and \eqref{eq:cv}, \eqref{eq:cW} recover \eqref{eq:Psi},
+\eqref{eq:W}:
+\begin{equation}\label{eq:ccheck}
+\alpha=0:\quad v(\Pi\hu\mid\bs)=\frac{\Psi(\Pi\hu\mid\bs)}{Z_2(\bs)},\qquad
+W=\frac{\omega\big[\Psi(\hu)+\Psi(\tau\hu)\big]}{Z_2} .
+\end{equation}
+
+\subsection{Exchangeable branch}
+If $\mu_2$ is swap-symmetric, $\kappa\equiv0$, and with \eqref{eq:m}
+($(\mu_2m)^{\gamma(1-\alpha)}=\mu_2m$):
+\begin{gather}
+\pi(\Pi\mid\hu,\bs)=\sig\big(\gamma\beta\,\Delta(\bs,\Pi\hu)\big),\label{eq:cpiA2}\\
+W(\hu\mid\bs)=\frac{\omega(\hu)\,\mu_2(\hu)\,m(\bs,\hu)\,
+\big[2\cosh(\gamma\beta\Delta/2)\big]^{1/\gamma}}{Z_2(\bs)} .\label{eq:cWA2}
+\end{gather}
+\paragraph{Caveat: the constrained optimum need not be exchangeable.} With
+$v_\tau(\hbs\mid\bs)=v(\tau\hbs\mid\tau\bs)$, the substitution of
+\eqref{eq:D2tau} shows $B$ is swap-invariant, but by concavity averaging can only raise it:
+\begin{equation}\label{eq:csym}
+B[v_\tau]=B[v],\qquad B\big[\tfrac12(v+v_\tau)\big]\ge B[v].
+\end{equation}
+The symmetrization argument of \eqref{eq:mu2exch} therefore fails. A branch with
+$\kappa\neq0$ (a positional, sort-like code) makes the label predictable from position by
+\eqref{eq:cpi}, and pays in distortion whenever items arrive in the opposite order. Which
+branch wins depends on $p$ and $\epsilon$.
+
+\subsection{Interference}
+The reference is the unconstrained encoder with the \emph{same} $\mu_2$, with coordinate
+law $p^0(\hu,\Pi\mid\bs)=\omega(\hu)v^0(\Pi\hu\mid\bs)$:
+\begin{equation}\label{eq:v0}
+v^0(\Pi\hu\mid\bs)=\frac{\Psi(\Pi\hu\mid\bs)}{Z_2^0(\bs)},\qquad
+Z_2^0=\sum_\Pi\int_{\cU}\omega(\hu)\,\Psi(\Pi\hu\mid\bs)\,\dd\hu .
+\end{equation}
+Normalizing \eqref{eq:cgibbs} via (P) with $f\equiv1$,
+\begin{equation}\label{eq:Z2pi}
+Z_2(\bs)=\sum_\Pi\int_{\cU}\omega(\hu)\,\Psi(\Pi\hu\mid\bs)\,\pi(\Pi\mid\hu,\bs)^\alpha\,
+\dd\hu .
+\end{equation}
+Dividing \eqref{eq:Z2pi} by \eqref{eq:v0}:
+\begin{equation}\label{eq:X}
+X(\bs):=\frac{Z_2(\bs)}{Z_2^0(\bs)}
+=\sum_\Pi\int_{\cU}p^0(\hu,\Pi\mid\bs)\,\pi(\Pi\mid\hu,\bs)^\alpha\,\dd\hu\in(0,1],
+\qquad v(\Pi\hu\mid\bs)=v^0(\Pi\hu\mid\bs)\,\frac{\pi(\Pi\mid\hu,\bs)^\alpha}{X(\bs)} .
+\end{equation}
+\begin{equation}\label{eq:Xi}
+\boxed{\;\Xi(\bs):=-\theta\log X(\bs)\;\ge0\;}
+\end{equation}
+For $\mu_2=\mu\otimes\mu$, $Z_2^0=Z(s_1)Z(s_2)$ and \eqref{eq:Xi} coincides with
+NMP-(813).
+Coincident items: $\pi\equiv\tfrac12$, so $X=2^{-\alpha}$:
+\begin{equation}\label{eq:Xicoinc}
+s_1=s_2:\quad \Xi=\theta\alpha\log2=\theta_\pi\log2,\qquad v=v^0 .
+\end{equation}
+Well-separated items (exchangeable branch): $\pi\to1$ on the off-diagonal mass of $p^0$
+(its mass at the label with $\Delta<0$ is suppressed by $e^{-\beta|\Delta|}$ relative to
+its partner) and $\pi=\tfrac12$ on $\cD$. With $\varepsilon^0$ the reference collision
+mass, decaying as $e^{-\beta\Lambda^2/4}$ by \eqref{eq:epsquad}:
+\begin{equation}\label{eq:Xisep}
+X\simeq\big(1-\varepsilon^0\big)+2^{-\alpha}\varepsilon^0
+\quad\Longrightarrow\quad
+\Xi\simeq\theta\big(1-2^{-\alpha}\big)\,\varepsilon^0(\bs).
+\end{equation}
+
+\subsection{Fixing $\alpha$ from $\epsilon$}
+On the exchangeable branch, the steps of \eqref{eq:bs}--\eqref{eq:bsv} go through with
+$\beta\to\gamma\beta$ (they used only that $\pi=\sig(c\Delta)$, that $h$ is even, and that
+$\Delta=0$ on $\cD$), with $W$ now given by \eqref{eq:cWA2}:
+\begin{equation}\label{eq:balpha}
+b_\alpha(\bs)=\int_{\cU}W(\hu\mid\bs)\,h\big(\gamma\beta\,\Delta(\bs,\hu)\big)\,\dd\hu,
+\qquad B(\alpha)=\int p\,b_\alpha\,\dd\bs .
+\end{equation}
+When the constraint is active $B(\alpha)=\epsilon$; otherwise $\alpha=0$ (if
+$B(0)\le\epsilon$).
+
+\paragraph{Monotonicity.} Fix $\theta$ and let $G:=D_2+\theta I_2$. Let $v_i$ globally
+minimize $G+\theta_{\pi,i}B$ ($i=1,2$), with $B_i=B[v_i]$. Optimality of each against the
+other gives
+\begin{equation}\label{eq:mono1}
+G(v_1)+\theta_{\pi,1}B_1\le G(v_2)+\theta_{\pi,1}B_2,\qquad
+G(v_2)+\theta_{\pi,2}B_2\le G(v_1)+\theta_{\pi,2}B_1 .
+\end{equation}
+Adding, the $G$ terms cancel, so $B$ is nonincreasing in $\theta_\pi$, hence in $\alpha$
+(no convexity needed):
+\begin{equation}\label{eq:mono2}
+\big(\theta_{\pi,2}-\theta_{\pi,1}\big)\big(B_2-B_1\big)\le0 .
+\end{equation}
+
+\paragraph{Hard limit.} As $\alpha\to1^-$, $\gamma\to\infty$ and each set keeps only its
+better ordering:
+\begin{equation}\label{eq:hardlimit}
+\pi(e\mid\hu,\bs)\to\mathbb 1\big[\beta\Delta+\kappa>0\big],\qquad
+W(\hu\mid\bs)\to\frac{\omega(\hu)\max\big(\Psi(\hu),\Psi(\tau\hu)\big)}{Z_2(\bs)} .
+\end{equation}
+Diagonal mass (damped only to $\tfrac12$) and configurations with $\Delta=0$ keep
+$h=\log2$, so $B(1^-)>0$; feasible values are $\epsilon\in\big(B(1^-),B(0)\big)$.
+
+% =========================================================================
+\section{The binding error}\label{sec:error}
+
+$B$ is a conditional entropy, not a probability of error. The binding error is the
+probability that the readout attributes to a slot the value encoded from the other item.
+
+\subsection{MAP readout}
+The readout receives $\hU$ (S), uses $\bs$ as cue (R), and picks the more probable label
+(ties on $\cD$ broken arbitrarily):
+\begin{equation}\label{eq:map}
+\hat\Pi(\hu,\bs)=\argmax_{\Pi}\,\pi(\Pi\mid\hu,\bs).
+\end{equation}
+The error probability is the mass of coordinate points where the chosen label differs
+from the true one:
+\begin{equation}\label{eq:Perrdef}
+P_{\rm err}(\bs):=\sum_\Pi\int_{\cU}p(\hu,\Pi\mid\bs)\,
+\mathbb 1\big[\Pi\ne\hat\Pi(\hu,\bs)\big]\,\dd\hu .
+\end{equation}
+By \eqref{eq:Wpi}, for fixed $\hu$ the sum keeps only the label not chosen:
+\begin{equation}\label{eq:Perrmin}
+P_{\rm err}(\bs)=\int_{\cU}W\Big[1-\max_\Pi\pi(\Pi\mid\hu,\bs)\Big]\dd\hu
+=\int_{\cU}W\,\min\big(\pi(e\mid\hu,\bs),\pi(\tau\mid\hu,\bs)\big)\,\dd\hu .
+\end{equation}
+If $z\ge0$ the smaller of $\sig(z),\sig(-z)$ is $\sig(-z)$; if $z<0$ it is $\sig(z)$.
+Either way
+\begin{equation}\label{eq:minsig}
+\min\big(\sig(z),\sig(-z)\big)=\sig(-|z|).
+\end{equation}
+With $\pi(e)=\sig(c\Delta)$, where $c=\beta$ unconstrained \eqref{eq:piA2} and
+$c=\gamma\beta$ constrained \eqref{eq:cpiA2}, and $\sig(0)=\tfrac12$ on $\cD$:
+\begin{equation}\label{eq:Perr}
+\boxed{\;P_{\rm err}(\bs)=\int_{\cU}W(\hu\mid\bs)\,
+\sig\big(-c\,|\Delta(\bs,\hu)|\big)\,\dd\hu\;}
+\end{equation}
+
+\subsection{Posterior-sampling readout}
+A readout that samples the label from $\pi$ errs per set with probability
+$\sum_\Pi\pi(1-\pi)=2\sig(c\Delta)\sig(-c\Delta)$. Since
+\begin{equation}\label{eq:sigsig}
+\sig(z)\sig(-z)=\frac{1}{(1+e^{-z})(1+e^{z})}=\frac{1}{2+2\cosh z}
+=\frac14\sech^2\frac z2,
+\end{equation}
+\begin{equation}\label{eq:Psamp}
+P^{\rm samp}_{\rm err}(\bs)=\int_{\cU}W(\hu\mid\bs)\,
+\tfrac12\sech^2\!\big(c\,\Delta(\bs,\hu)/2\big)\,\dd\hu .
+\end{equation}
+
+\subsection{Relation between $B$ and the binding error}
+Let $e(\bs,\hu):=\sig(-c|\Delta(\bs,\hu)|)\in[0,\tfrac12]$. Since $H_b(x)=H_b(1-x)$,
+$H_b(\pi(e\mid\hu,\bs))=H_b(e)$. The weight $q(\bs,\hu):=p(\bs)W(\hu\mid\bs)$ integrates
+to one, and by \eqref{eq:BHb} and \eqref{eq:Perr}
+\begin{equation}\label{eq:BPq}
+B=\E_q\big[H_b(e)\big],\qquad P_{\rm err}=\E_q[e].
+\end{equation}
+Upper bound (Jensen, $H_b$ concave) --- Fano's inequality for a binary label:
+\begin{equation}\label{eq:fano}
+B\le H_b\big(P_{\rm err}\big).
+\end{equation}
+Lower bound: on $[0,\tfrac12]$ the concave $H_b$ lies above its chord from $(0,0)$ to
+$(\tfrac12,\log2)$:
+\begin{equation}\label{eq:chord}
+H_b(e)\ge2\log2\cdot e\quad\Longrightarrow\quad B\ge2\log2\cdot P_{\rm err}.
+\end{equation}
+\begin{equation}\label{eq:Bsandwich}
+\boxed{\;2\log2\cdot P_{\rm err}\;\le\;B\;\le\;H_b\big(P_{\rm err}\big)\;}
+\end{equation}
+Imposing $B\le\epsilon$ therefore caps the binding error:
+\begin{equation}\label{eq:Perrcap}
+B\le\epsilon\quad\Longrightarrow\quad P_{\rm err}\le\frac{\epsilon}{2\log2}
+\qquad\big(\text{in bits: }P_{\rm err}\le\epsilon_{\rm bits}/2\big).
+\end{equation}
+Limits, from \eqref{eq:Perr}, \eqref{eq:hasym}-type decay of $\sig(-c|\Delta|)$ and
+\eqref{eq:eps}:
+\begin{equation}\label{eq:Perrlimits}
+s_1=s_2:\ P_{\rm err}=\tfrac12;\qquad
+c|\Delta|\gg1\ \text{on }\cF:\ P_{\rm err}\to\tfrac12\,\varepsilon(\bs).
+\end{equation}
+$B$ is a smooth surrogate for the error: constraining $P_{\rm err}$ directly would give a
+functional derivative that is non-smooth at $\Delta=0$, because of the $|\cdot|$ in
+\eqref{eq:Perr}, while \eqref{eq:Bsandwich} ties the two within known bounds.
+
+% =========================================================================
+\section*{Summary}
+\addcontentsline{toc}{section}{Summary}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}>{\raggedright}p{3.2cm}>{\raggedright}p{5.2cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+object & unconstrained ($\alpha=0$) & with $B\le\epsilon$ ($\alpha>0$, $\gamma=\tfrac1{1-\alpha}$)\\
+\midrule
+encoder $v(\Pi\hu\mid\bs)$ & $\Psi/Z_2$, \eqref{eq:Psi} & $\Psi\,\pi^\alpha/Z_2$, \eqref{eq:cgibbs}\\
+label posterior $\pi$ & $\sig(\beta\Delta)$, \eqref{eq:piA2} & $\sig(\gamma\beta\Delta)$, \eqref{eq:cpiA2}\\
+set probability $W$ & $\omega[\Psi(\hu)+\Psi(\tau\hu)]/Z_2$, \eqref{eq:W} & $\omega\,\|(\Psi(\hu),\Psi(\tau\hu))\|_\gamma/Z_2$, \eqref{eq:cW}\\
+diagonal mass & unpenalized & damped by $2^{-\alpha}$\\
+binding uncertainty $B$ & $\E_{q}[h(\beta\Delta)]$, \eqref{eq:bs} & $=\epsilon$ when active, \eqref{eq:balpha}\\
+interference $\Xi$ & $0$ & $-\theta\log\E_{p^0}[\pi^\alpha]\in[0,\theta_\pi\log2]$, \eqref{eq:Xi}\\
+binding error $P_{\rm err}$ & $\E_q[\sig(-\beta|\Delta|)]$, \eqref{eq:Perr} & $\E_q[\sig(-\gamma\beta|\Delta|)]\le\epsilon/(2\log2)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Here $\|(x,y)\|_\gamma=(x^\gamma+y^\gamma)^{1/\gamma}$, $q=p(\bs)W(\hu\mid\bs)$,
+and, for quadratic distortion, $\Delta(\bs,\hu)=\langle s_1-s_2,\hu_1-\hu_2\rangle$
+\eqref{eq:Deltaquad}.
+
+\end{document}

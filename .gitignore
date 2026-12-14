@@ -6,3 +6,6 @@ clsm.egg-info
 *.pdf
 *.png
 scripts/recovering_sim_space/all_results/
+out/
+# README figures (extracted from notebook outputs)
+!readme_figures/*.png
