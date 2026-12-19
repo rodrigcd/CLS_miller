@@ -1,0 +1,61 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Details of the 2D sheet experiment (Fig.~\ref{fig:2d_sheet}). The latent sheet is not periodic, and the agent measures distance in its similarity space with the Euclidean norm.}
+\label{tab:2d_sheet}
+\begin{tabular}{l l l}
+\toprule
+Parameter & Symbol & Value \\
+\midrule
+\multicolumn{3}{l}{\textit{Latent structure}} \\
+\quad Geometry &  & 2D sheet (flat) \\
+\quad Latent dimension & $n_z$ & 2 \\
+\quad Support & $z$ & $[0, 2\pi)^2$ \\
+\quad Sampling distribution &  & Uniform, i.i.d. \\
+\quad Feature correlation & $\rho$ & 0 \\
+\quad Periodic &  & No \\
+\quad Ground-truth distance & $d_z$ & $\|z_p - z_j\|_2$ \\
+\midrule
+\multicolumn{3}{l}{\textit{Observation map}} \\
+\quad Decoder &  & $x = \tanh(Az + c)$ \\
+\quad Observation dimension & $n_x$ & 20 \\
+\quad Decoder weights & $A_{ij}$ & $\mathcal{N}(0, 1)$ \\
+\quad Decoder bias & $c_i$ & $\mathcal{N}(0.5, 1)$ \\
+\midrule
+\multicolumn{3}{l}{\textit{Task}} \\
+\quad Stored items per trial & $K$ & 5 \\
+\quad Probe &  & New item, drawn like the stored items \\
+\quad Target & $j^\ast$ & $\arg\min_j d_z(z_p, z_j)$ \\
+\quad Batch size (trials) & $B$ & 1024 \\
+\midrule
+\multicolumn{3}{l}{\textit{Agent}} \\
+\quad Encoder &  & $s = \log\!\left(2 + e^{Wx + b}\right)$ \\
+\quad Similarity-space dimension & $n_s$ & 2 \\
+\quad Encoder initialisation & $W, b$ & $0.1\,\mathcal{N}(0,1)$, $0.1\,\mathcal{N}(0.5,1)$ \\
+\quad Similarity distance & $d_s$ & $\|s_p - s_j\|_2$ (Euclidean) \\
+\quad Periodic similarity space &  & No \\
+\quad Similarity function &  & $e^{-\beta d_s}$ \\
+\quad Generalization gradient & $\beta$ & 15 (fixed) \\
+\quad Decision noise & $\Delta$ & 0.01 \\
+\quad Choice rule & $P(j^\ast)$ & $\dfrac{e^{-\beta d_{s,j^\ast}} + \Delta}{\sum_{j=1}^{K} e^{-\beta d_{s,j}} + K\Delta}$ \\
+\midrule
+\multicolumn{3}{l}{\textit{Learning}} \\
+\quad Loss & $\mathcal{L}$ & $-\langle \log P(j^\ast)\rangle + \lambda_{a}\left(\langle s_p^2\rangle + \langle s_j^2\rangle\right)$ \\
+\quad Activity regularization & $\lambda_{a}$ & 0.01 \\
+\quad Weight decay & $\lambda_{w}$ & 0 \\
+\quad Learned parameters &  & $W, b$ \\
+\quad Optimizer &  & Adam ($\beta_1=0.9$, $\beta_2=0.999$, $\epsilon=10^{-8}$) \\
+\quad Learning rate & $\eta$ & $10^{-4}$ \\
+\quad Updates &  & $10^{5}$ \\
+\quad Data regime &  & Online, fresh batch each update \\
+\quad Seeds (data / encoder) &  & 4 / 0 \\
+\midrule
+\multicolumn{3}{l}{\textit{Evaluation}} \\
+\quad Visualization grid &  & $40\times40$ uniform latent grid \\
+\quad Generalization gradient sweep & $\beta$ & 300 values in $[1, 150]$ \\
+\quad Noise levels & $\Delta$ & $\{0.01, 0.05, 0.1\}$ \\
+\quad Identification trials &  & Probe = one of the stored items \\
+\quad Evaluation trials &  & 4096 (seed 0) \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -883,6 +883,69 @@ Check $\alpha=0$: $\gamma=1$, and \eqref{eq:cv}, \eqref{eq:cW} recover \eqref{eq
 W=\frac{\omega\big[\Psi(\hu)+\Psi(\tau\hu)\big]}{Z_2} .
 \end{equation}
 
+\subsection{Effective-distortion form in terms of $\beta$ and $\theta_\pi$}
+$\Psi$ in \eqref{eq:cgibbs} and \eqref{eq:cv} is the unconstrained Gibbs weight
+\eqref{eq:Psi}; it does not depend on $\theta_\pi$. The constraint enters only through
+$\alpha$ and $\gamma$ of \eqref{eq:tsolve}, which in terms of $\beta=1/\theta$ and
+$\theta_\pi$ are
+\begin{equation}\label{eq:alphagammabeta}
+\alpha=\frac{\theta_\pi}{\theta}=\beta\theta_\pi,\qquad
+\gamma=\frac{1}{1-\beta\theta_\pi},\qquad
+\gamma\beta=\frac{\beta}{1-\beta\theta_\pi}=\frac{1}{\theta-\theta_\pi}
+\qquad(\theta_\pi<\theta).
+\end{equation}
+The argument of the logistic in \eqref{eq:cpi} becomes, multiplying numerator and
+denominator by $\theta$,
+\begin{equation}\label{eq:cpiarg}
+\gamma\big[\beta\Delta+\kappa\big]=\frac{\beta\Delta+\kappa}{1-\beta\theta_\pi}
+=\frac{\Delta+\theta\kappa}{\theta-\theta_\pi},
+\qquad\text{so}\qquad
+\pi(\Pi\mid\hu,\bs)=\sig\!\left(\frac{\Delta(\bs,\Pi\hu)+\theta\,\kappa(\Pi\hu)}
+{\theta-\theta_\pi}\right):
+\end{equation}
+the label posterior is a logistic in $\Delta$ at the reduced temperature
+$\theta-\theta_\pi$. Next, write the tilt in \eqref{eq:cgibbs} as an exponential, using
+$\alpha=\beta\theta_\pi$:
+\begin{equation}\label{eq:tiltexp}
+\pi^{\alpha}=e^{\alpha\log\pi}=e^{-\beta\,\theta_\pi\,(-\log\pi)} .
+\end{equation}
+Substituting \eqref{eq:tiltexp} and \eqref{eq:Psi} into \eqref{eq:cgibbs}, the two
+exponentials combine:
+\begin{equation}\label{eq:veff}
+\boxed{\;v(\Pi\hu\mid\bs)=\frac{\mu_2(\Pi\hu)\,
+e^{-\beta\,\delta_{\rm eff}(\bs,\Pi\hu)}}{Z_2(\bs)},\qquad
+\delta_{\rm eff}(\bs,\Pi\hu):=\delta_2(\bs,\Pi\hu)+\theta_\pi\big[-\log\pi(\Pi\mid\hu,\bs)\big]\;}
+\end{equation}
+The constrained encoder is an ordinary Gibbs encoder at the same $\beta$, with the binding
+surprisal $-\log\pi$ added to the distortion at price $\theta_\pi$. Using
+$-\log\sig(z)=\log(1+e^{-z})$ from \eqref{eq:logsig} and \eqref{eq:cpiarg}:
+\begin{equation}\label{eq:deltaeff}
+\delta_{\rm eff}(\bs,\Pi\hu)=\delta_2(\bs,\Pi\hu)
++\theta_\pi\log\!\Big(1+e^{-[\Delta(\bs,\Pi\hu)+\theta\kappa(\Pi\hu)]/(\theta-\theta_\pi)}\Big).
+\end{equation}
+On the exchangeable branch ($\kappa\equiv0$):
+\begin{equation}\label{eq:deltaeffA2}
+\boxed{\;\delta_{\rm eff}(\bs,\Pi\hu)=\delta_2(\bs,\Pi\hu)
++\theta_\pi\log\!\Big(1+e^{-\Delta(\bs,\Pi\hu)/(\theta-\theta_\pi)}\Big)\;}
+\end{equation}
+with, for quadratic distortion, $\Delta(\bs,\Pi\hu)=\langle s_1-s_2,\,(\Pi\hu)_1-(\Pi\hu)_2\rangle$
+by \eqref{eq:Deltaquad}.
+
+\paragraph{Checks.}
+\begin{itemize}
+\item $\theta_\pi\to0$: the extra term vanishes, $\delta_{\rm eff}=\delta_2$, and
+  \eqref{eq:veff} is \eqref{eq:Psi}.
+\item On $\cD$: $\Delta=\kappa=0$, so the extra cost is the constant $\theta_\pi\log2$,
+  giving the factor $e^{-\beta\theta_\pi\log2}=2^{-\alpha}$, the diagonal damping found
+  after \eqref{eq:cW}.
+\item $\theta_\pi\to\theta^-$: for the correctly oriented ordering ($\Delta>0$) the extra
+  cost tends to $0$; for the swapped one ($\Delta<0$) it is
+  $\simeq\theta_\pi|\Delta|/(\theta-\theta_\pi)\to\infty$, so its mass is removed. This is
+  the hard limit \eqref{eq:hardlimit}.
+\end{itemize}
+\eqref{eq:veff} is self-consistent rather than explicit: $\theta_\pi$ is still fixed by
+$B=\epsilon$ through \eqref{eq:balpha}, and $\mu_2$ by \eqref{eq:mu2}.
+
 \subsection{Exchangeable branch}
 If $\mu_2$ is swap-symmetric, $\kappa\equiv0$, and with \eqref{eq:m}
 ($(\mu_2m)^{\gamma(1-\alpha)}=\mu_2m$):
@@ -1064,6 +1127,7 @@ functional derivative that is non-smooth at $\Delta=0$, because of the $|\cdot|$
 object & unconstrained ($\alpha=0$) & with $B\le\epsilon$ ($\alpha>0$, $\gamma=\tfrac1{1-\alpha}$)\\
 \midrule
 encoder $v(\Pi\hu\mid\bs)$ & $\Psi/Z_2$, \eqref{eq:Psi} & $\Psi\,\pi^\alpha/Z_2$, \eqref{eq:cgibbs}\\
+effective distortion & $\delta_2$ & $\delta_2+\theta_\pi[-\log\pi]$, \eqref{eq:veff}\\
 label posterior $\pi$ & $\sig(\beta\Delta)$, \eqref{eq:piA2} & $\sig(\gamma\beta\Delta)$, \eqref{eq:cpiA2}\\
 set probability $W$ & $\omega[\Psi(\hu)+\Psi(\tau\hu)]/Z_2$, \eqref{eq:W} & $\omega\,\|(\Psi(\hu),\Psi(\tau\hu))\|_\gamma/Z_2$, \eqref{eq:cW}\\
 diagonal mass & unpenalized & damped by $2^{-\alpha}$\\
