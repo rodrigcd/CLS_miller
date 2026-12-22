@@ -1,7 +1,7 @@
 \begin{table}[t]
 \centering
 \small
-\caption{Details of the 2D sheet experiment (Fig.~\ref{fig:2d_sheet}). The latent sheet is not periodic, and the agent measures distance in its similarity space with the Euclidean norm.}
+\caption{Details of the 2D sheet simulation (Fig.~\ref{fig:2d_sheet}). The latent sheet is not periodic, and the agent measures distance in its similarity space with the Euclidean norm.}
 \label{tab:2d_sheet}
 \begin{tabular}{l l l}
 \toprule
@@ -17,7 +17,7 @@ Parameter & Symbol & Value \\
 \quad Ground-truth distance & $d_z$ & $\|z_p - z_j\|_2$ \\
 \midrule
 \multicolumn{3}{l}{\textit{Observation map}} \\
-\quad Decoder &  & $x = \tanh(Az + c)$ \\
+\quad Decoder (latent to observation) & $h$ & $x = h(z) = \tanh(Az + c)$, elementwise $\tanh$ \\
 \quad Observation dimension & $n_x$ & 20 \\
 \quad Decoder weights & $A_{ij}$ & $\mathcal{N}(0, 1)$ \\
 \quad Decoder bias & $c_i$ & $\mathcal{N}(0.5, 1)$ \\
@@ -25,16 +25,18 @@ Parameter & Symbol & Value \\
 \multicolumn{3}{l}{\textit{Task}} \\
 \quad Stored items per trial & $K$ & 5 \\
 \quad Probe &  & New item, drawn like the stored items \\
-\quad Target & $j^\ast$ & $\arg\min_j d_z(z_p, z_j)$ \\
+\quad Target (label) & $j^\ast$ & $\arg\min_{j=1,\dots,K} d_z(z_p, z_j)$, computed in latent space \\
+\quad Agent input &  & Observations only: $x_p = h(z_p)$, $x_j = h(z_j)$, and $j^\ast$ \\
 \quad Batch size (trials) & $B$ & 1024 \\
 \midrule
 \multicolumn{3}{l}{\textit{Agent}} \\
-\quad Encoder &  & $s = \log\!\left(2 + e^{Wx + b}\right)$ \\
+\quad Encoder (observation to similarity space) & $f_{W,b}$ & $s = f_{W,b}(x) = \log\!\left(2 + e^{Wx + b}\right)$, elementwise \\
+\quad Encoder nonlinearity &  & Softplus shifted by one: $\log(1 + (1 + e^{u}))$, so $s > \log 2$ \\
 \quad Similarity-space dimension & $n_s$ & 2 \\
 \quad Encoder initialisation & $W, b$ & $0.1\,\mathcal{N}(0,1)$, $0.1\,\mathcal{N}(0.5,1)$ \\
 \quad Similarity distance & $d_s$ & $\|s_p - s_j\|_2$ (Euclidean) \\
 \quad Periodic similarity space &  & No \\
-\quad Similarity function &  & $e^{-\beta d_s}$ \\
+\quad Similarity function &  & $e^{-\beta d_s(s_p, s_j)}$, with $s_p = f_{W,b}(x_p)$, $s_j = f_{W,b}(x_j)$ \\
 \quad Generalization gradient & $\beta$ & 15 (fixed) \\
 \quad Decision noise & $\Delta$ & 0.01 \\
 \quad Choice rule & $P(j^\ast)$ & $\dfrac{e^{-\beta d_{s,j^\ast}} + \Delta}{\sum_{j=1}^{K} e^{-\beta d_{s,j}} + K\Delta}$ \\
@@ -50,12 +52,11 @@ Parameter & Symbol & Value \\
 \quad Data regime &  & Online, fresh batch each update \\
 \quad Seeds (data / encoder) &  & 4 / 0 \\
 \midrule
-\multicolumn{3}{l}{\textit{Evaluation}} \\
-\quad Visualization grid &  & $40\times40$ uniform latent grid \\
-\quad Generalization gradient sweep & $\beta$ & 300 values in $[1, 150]$ \\
-\quad Noise levels & $\Delta$ & $\{0.01, 0.05, 0.1\}$ \\
-\quad Identification trials &  & Probe = one of the stored items \\
-\quad Evaluation trials &  & 4096 (seed 0) \\
+\multicolumn{3}{l}{\textit{Visualization}} \\
+\quad Latent grid (panels b--d) &  & $40\times40$ uniform grid over $[0, 2\pi)^2$ \\
+\quad Encoder before learning (panel c) &  & Initial $W, b$ \\
+\quad Encoder after learning (panel d) &  & $W, b$ after 100,000 updates \\
+\quad Learning curve (panel a) &  & $\log P(j^\ast)$ per batch; running mean over 1000 updates \\
 \bottomrule
 \end{tabular}
 \end{table}

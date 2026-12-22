@@ -1,0 +1,29 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Details of the initial-scale experiment (Fig.~\ref{fig:2d_sheet_init_scale}). The simulation is the one of Fig.~\ref{fig:2d_sheet}, detailed in Table~\ref{tab:2d_sheet}, except the initial encoder.}
+\label{tab:2d_sheet_init_scale}
+\begin{tabular}{l l l}
+\toprule
+Parameter & Symbol & Value \\
+\midrule
+\multicolumn{3}{l}{\textit{Simulation}} \\
+\quad Latent structure, observation map, task, agent, learning &  & As in Table~\ref{tab:2d_sheet}, except the encoder initialisation \\
+\midrule
+\multicolumn{3}{l}{\textit{Encoder initialisation}} \\
+\quad Initial scales & $\sigma_0$ & $\{0.03, 0.1, 0.3, 1, 3\}$ (0.1: the run of Table~\ref{tab:2d_sheet}) \\
+\quad Initial encoder & $W, b$ & The draw of Table~\ref{tab:2d_sheet} times $\sigma_0 / 0.1$: $W = \sigma_0\,\mathcal{N}(0,1)$, $b = \sigma_0\,\mathcal{N}(0.5,1)$ \\
+\quad Training batches &  & The same for every $\sigma_0$ (same seed and draws) \\
+\midrule
+\multicolumn{3}{l}{\textit{Evaluation (b, c)}} \\
+\quad Trials, identification, generalization &  & As in Table~\ref{tab:2d_sheet_id_gen} \\
+\quad Generalization gradient, decision noise & $\beta, \Delta$ & 15, 0.01 (training values) \\
+\quad Encoder snapshots & $W, b$ & Every 500 updates, including the initial encoder \\
+\midrule
+\multicolumn{3}{l}{\textit{Scale (a)}} \\
+\quad Measure &  & Mean pairwise distance $\langle \|s_i - s_j\|_2 \rangle_{i<j}$ between encoded items \\
+\quad Items &  & The $40\times40$ latent grid of Table~\ref{tab:2d_sheet} \\
+\quad Reference & $1/\beta$ & Distance at which $e^{-\beta d_s} = 1/e$ \\
+\bottomrule
+\end{tabular}
+\end{table}

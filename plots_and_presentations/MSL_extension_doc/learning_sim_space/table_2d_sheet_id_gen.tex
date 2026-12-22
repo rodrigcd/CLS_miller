@@ -1,0 +1,32 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Details of the identification and generalization evaluation (Fig.~\ref{fig:2d_sheet_id_gen}). The simulation is the one of Fig.~\ref{fig:2d_sheet}, detailed in Table~\ref{tab:2d_sheet}.}
+\label{tab:2d_sheet_id_gen}
+\begin{tabular}{l l l}
+\toprule
+Parameter & Symbol & Value \\
+\midrule
+\multicolumn{3}{l}{\textit{Simulation}} \\
+\quad Latent structure, observation map, task, agent, learning &  & As in Table~\ref{tab:2d_sheet} \\
+\midrule
+\multicolumn{3}{l}{\textit{Evaluation trials}} \\
+\quad Trials &  & 4096, one fixed set for every curve (seed 0) \\
+\quad Stored items per trial & $K$ & 5 \\
+\quad Identification &  & Probe = stored item 1, $z_p = z_1$; target $j^\ast = 1$ \\
+\quad Generalization &  & Probe = new item; target $j^\ast = \arg\min_j d_z(z_p, z_j)$, as in training \\
+\quad Reported measure &  & Mean $P(j^\ast)$ over trials \\
+\midrule
+\multicolumn{3}{l}{\textit{Panel (a): during learning}} \\
+\quad Generalization gradient & $\beta$ & 15 (training value) \\
+\quad Decision noise & $\Delta$ & 0.01 (training value) \\
+\quad Encoder snapshots & $W, b$ & Every 500 updates, 201 in all (including the initial encoder) \\
+\midrule
+\multicolumn{3}{l}{\textit{Panels (b, c): sweeps}} \\
+\quad Generalization gradient sweep & $\beta$ & 300 values in $[1, 150]$ \\
+\quad Noise levels & $\Delta$ & $\{0.01, 0.05, 0.1\}$ \\
+\quad Before learning (dashed) &  & Initial $W, b$ \\
+\quad After learning (solid) &  & $W, b$ after 100,000 updates \\
+\bottomrule
+\end{tabular}
+\end{table}
